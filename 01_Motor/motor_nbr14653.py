@@ -381,10 +381,10 @@ import hashlib, os
 from datetime import datetime, timezone
 from pathlib import Path
 
-MOTOR_VERSAO = '1.1.0'
+MOTOR_VERSAO = '1.2.0'
 MOTOR_BASE = 'pacote claude.ai 27/11/2026 (md5 20a560fa5cd0690afb52afcdf76d3e33) = 1.0.0'
 ESQUEMA_RESULTADO = 'laudo-nbr14653/resultado'
-ESQUEMA_RESULTADO_VERSAO = '1.0'
+ESQUEMA_RESULTADO_VERSAO = '1.1'   # 1.1: + diagnosticos.micronumerosidade, fundamentacao.micronumerosidade
 RAIZ_PROJETO = Path(__file__).resolve().parent.parent
 PERFIS = ('caixa', 'reforma_tributaria', 'particular')
 
@@ -488,6 +488,10 @@ def validar_config(cfg):
             E.append(f'{ref}: "transf" inválida: {v.get("transf")!r}. Use uma de: {", ".join(T)}.')
         if 'dicotomica' in v and not isinstance(v['dicotomica'], bool):
             E.append(f'{ref}: "dicotomica" deve ser true ou false.')
+        if 'codigo_alocado' in v and not isinstance(v['codigo_alocado'], bool):
+            E.append(f'{ref}: "codigo_alocado" deve ser true ou false.')
+        if v.get('codigo_alocado') and v.get('dicotomica'):
+            E.append(f'{ref}: a variável não pode ser dicotômica e código alocado ao mesmo tempo.')
         if v.get('dicotomica') and v.get('transf') not in DICOT_OK:
             E.append(f'{ref}: variável dicotômica só pode usar a forma direta "x".')
         if v.get('sinal_esperado') not in (None, '+', '-'):
@@ -512,6 +516,8 @@ def validar_config(cfg):
         val = av[c]
         if not _numero_finito(val):
             E.append(f'avaliando.{c}: deve ser número finito (recebido {val!r}).'); continue
+        if v.get('codigo_alocado') and float(val) != int(val):
+            E.append(f'avaliando.{c}: código alocado deve ser inteiro (recebido {val}).')
         if v.get('dicotomica') and val not in (0, 1):
             E.append(f'avaliando.{c}: variável dicotômica deve ser 0 ou 1 (recebido {val}).')
         dom = _DOMINIO_T.get(v.get('transf'))
@@ -548,6 +554,7 @@ def validar_amostras(cfg, df):
     usados = df[h == 1]
     if usados['id'].duplicated().any():
         E.append(f'Ids repetidos entre os dados habilitados: {usados.loc[usados["id"].duplicated(), "id"].tolist()[:10]}.')
+    codigos = {(v['coluna'], v['transf']) for v in cfg['variaveis'] if v.get('codigo_alocado')}
     checar = [(dep['coluna'], _DOMINIO_TY.get(dep['transf']), dep['transf'], False)] + \
              [(v['coluna'], _DOMINIO_T.get(v['transf']), v['transf'], bool(v.get('dicotomica'))) for v in cfg['variaveis']]
     for col, dom, tr, dic in checar:
@@ -566,6 +573,10 @@ def validar_amostras(cfg, df):
                 E.append(f'Coluna "{col}": variável dicotômica com valores diferentes de 0/1 (ids {fora[:10]}).')
             elif x.nunique() < 2:
                 E.append(f'Coluna "{col}": variável dicotômica constante entre os dados habilitados.')
+        if (col, tr) in codigos:
+            fora = usados.loc[x != x.round(), 'id'].tolist()
+            if fora:
+                E.append(f'Coluna "{col}": código alocado deve ser inteiro (ids {fora[:10]}).')
     p = len(cfg['variaveis']) + 1
     if len(usados) <= p:
         E.append(f'Dados habilitados insuficientes: {len(usados)} para {p} parâmetros (é preciso n > k+1).')
@@ -628,6 +639,43 @@ def _sha256(caminho):
     return h.hexdigest()
 
 
+# ---------------------------------------------------------------- micronumerosidade (Anexo A)
+def limite_micronumerosidade(n):
+    """Mínimo de dados por característica de dicotômica/código (Anexo A da NBR 14653-2:2011, conferido)."""
+    if n <= 30:
+        return 3.0, 'ni ≥ 3 (n ≤ 30)'
+    if n <= 100:
+        return 0.10 * n, 'ni ≥ 10% de n (30 < n ≤ 100)'
+    return 10.0, 'ni ≥ 10 (n > 100)'
+
+
+def micronumerosidade(cfg, usados):
+    """Verifica o Anexo A nos dados efetivamente usados: n ≥ 3(k+1) e, para cada característica de variável
+    dicotômica (0 e 1) ou de código alocado (cada valor observado), ni ≥ limite. Não altera o enquadramento."""
+    n, k = len(usados), len(cfg['variaveis'])
+    lim, regra = limite_micronumerosidade(n)
+    out = []
+    for v in cfg['variaveis']:
+        if not (v.get('dicotomica') or v.get('codigo_alocado')):
+            continue
+        cont = pd.to_numeric(usados[v['coluna']]).value_counts()
+        valores = [0, 1] if v.get('dicotomica') else sorted(cont.index)
+        classes = [{'valor': _num(c), 'n': int(cont.get(c, 0)), 'atende': bool(cont.get(c, 0) >= lim - 1e-9)} for c in valores]
+        out.append({'variavel': v['nome'], 'coluna': v['coluna'],
+                    'tipo': 'dicotomica' if v.get('dicotomica') else 'codigo_alocado',
+                    'classes': classes, 'atende': all(c['atende'] for c in classes)})
+    geral = n >= 3 * (k + 1)
+    return {'referencia': 'NBR 14653-2:2011, Anexo A', 'n': n, 'k': k, 'n_minimo_geral': 3 * (k + 1),
+            'atende_n_minimo_geral': geral, 'limite_por_classe': lim, 'regra_por_classe': regra,
+            'variaveis': out, 'atende': geral and all(x['atende'] for x in out),
+            'efeito_no_enquadramento': 'não aplicado: o motor alerta, mas não altera pontos nem graus'}
+
+
+def _num(v):
+    v = float(v)
+    return int(v) if v.is_integer() else v
+
+
 # ---------------------------------------------------------------- pendências e perfis
 REQUISITOS_PERFIL = {
     'caixa': [
@@ -671,8 +719,28 @@ def _alertas_e_pendencias(r, cfg, df_all):
     else:
         msg3 += ' Sem coluna "conferido": grau III exige foto e vistoria no local de todos os dados usados.'
     pend.append(dict(codigo='ITEM3_DA_CONFIGURACAO', mensagem=msg3))
-    pend.append(dict(codigo='MICRONUMEROSIDADE_NAO_VERIFICADA', mensagem='Anexo A (ni por característica de dicotômica/código) '
-                     'não é verificado pelo motor; conferir manualmente (contagens informativas em diagnosticos.classes_dicotomicas).'))
+    mic = micronumerosidade(cfg, r['df'])
+    if not mic['atende']:
+        falhas = [f"{x['variavel']} = {c['valor']}: {c['n']} dado(s)" for x in mic['variaveis'] for c in x['classes'] if not c['atende']]
+        if not mic['atende_n_minimo_geral']:
+            falhas.insert(0, f"n = {mic['n']} < 3(k+1) = {mic['n_minimo_geral']}")
+        lim = f"{mic['limite_por_classe']:.1f}".replace('.', ',')
+        al.append(dict(codigo='MICRONUMEROSIDADE_NAO_ATENDIDA', nivel='alerta', mensagem=
+                       f"O modelo não atende à micronumerosidade do Anexo A ({mic['regra_por_classe']}; mínimo {lim} "
+                       f"com n = {mic['n']}): " + '; '.join(falhas) + '. Opções: retirar a variável, coletar mais dados '
+                       'na característica ou agrupar características (códigos). O enquadramento informado NÃO considera esta regra.'))
+        pend.append(dict(codigo='MICRONUMEROSIDADE_EFEITO_NO_GRAU', mensagem='Micronumerosidade não atendida: confirmar na '
+                         'norma o efeito no enquadramento; o motor não altera os pontos (reprodutibilidade histórica).'))
+    if not any(v.get('codigo_alocado') for v in cfg['variaveis']):
+        pend.append(dict(codigo='CODIGOS_ALOCADOS_NAO_DECLARADOS', mensagem='Nenhuma variável marcada com "codigo_alocado": '
+                         'true. Variáveis em escala 1, 2, 3… (padrão, conservação por classe etc.) devem ser marcadas para que a '
+                         'micronumerosidade de cada característica seja verificada.'))
+    for v in cfg['variaveis']:
+        if v.get('codigo_alocado'):
+            obs = set(pd.to_numeric(r['df'][v['coluna']]).tolist())
+            if float(cfg['avaliando'][v['coluna']]) not in obs:
+                al.append(dict(codigo='CODIGO_FORA_DA_AMOSTRA', nivel='alerta', mensagem=f"Código do avaliando em {v['nome']} "
+                               f"({cfg['avaliando'][v['coluna']]}) não ocorre nos dados usados: extrapolação de código é vedada (A.6)."))
     pend.append(dict(codigo='ENDERECO_COMPLETO_NAO_VERIFICADO', mensagem='Grau III exige rua, número e fonte de todos os dados '
                      'usados (9.2.1.1); o motor não verifica.'))
     pend.append(dict(codigo='AMOSTRA_HOMOGENEA_NAO_APLICADA', mensagem='Regra da amostra homogênea (9.2.1.6.1) não implementada.'))
@@ -776,7 +844,8 @@ def resultado_json(r, cfg, meta=None, avisos=None, df_all=None):
             'extrapolacao': [{k: (_f(v) if isinstance(v, (float, np.floating)) else (bool(v) if isinstance(v, (bool, np.bool_)) else v))
                               for k, v in e.items()} for e in r['extrapolacao']],
             'classes_dicotomicas': {'contagens': classes, 'homologado': False,
-                                    'observacao': 'Informativo; a micronumerosidade não é verificada pelo motor.'},
+                                    'observacao': 'Mantido por compatibilidade (esquema 1.0); use diagnosticos.micronumerosidade.'},
+            'micronumerosidade': micronumerosidade(cfg, df),
             'por_dado': [{'id': str(df['id'].iat[i]), 'observado': _f(obs[i]), 'estimado': _f(est[i]),
                           'residuo_padronizado': _f(r['z'][i]), 'alavancagem': _f(f['h'][i]), 'cook': _f(f['cook'][i])}
                          for i in range(len(df))],
@@ -806,6 +875,8 @@ def resultado_json(r, cfg, meta=None, avisos=None, df_all=None):
                                'origem': 'configuracao' if i in (1, 3) else 'calculado',
                                'homologado': i not in (1, 3)} for i in range(1, 7)},
             'pontos_total': int(r['pontos_total']), 'grau': r['grau_fund'],
+            'micronumerosidade': {'atende': micronumerosidade(cfg, df)['atende'],
+                                  'considerada_no_grau': False},
         },
         'precisao': {'referencia': 'NBR 14653-2:2011, Tabela 5', 'amplitude_pct': _f(r['amplitude_pct']), 'grau': r['grau_prec']},
         'alertas': al,
@@ -906,6 +977,9 @@ def main(argv=None):
     if '--json' not in opts:
         for a in avisos:
             print(f'Aviso: {a}', file=sys.stderr)
+        for a in _alertas_e_pendencias(r, cfg, df_all)[0]:
+            if a['codigo'] in ('MICRONUMEROSIDADE_NAO_ATENDIDA', 'CODIGO_FORA_DA_AMOSTRA', 'EXTRAPOLACAO_DICOTOMICA'):
+                print(f"ALERTA: {a['mensagem']}", file=sys.stderr)
         print(relatorio_txt(r, cfg))
     if '--graficos' in opts:
         p1, p2 = graficos(r, cfg, str(Path(cfg_path).resolve().parent))

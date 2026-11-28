@@ -20,7 +20,7 @@ claude.ai) e `docs/CRITERIOS_NBR14653-2_VERIFICADOS.md` (critérios conferidos).
 8. Nunca excluir dado só para subir o grau. O grau declarado é o que a tabela dá.
 
 ## Estrutura
-- `01_Motor/motor_nbr14653.py` — **fonte de cálculo da regressão** (versão 1.1.0 = cálculo idêntico à 1.0.0 do
+- `01_Motor/motor_nbr14653.py` — **fonte de cálculo da regressão** (versão 1.2.0 = cálculo idêntico à 1.0.0 do
   pacote, md5 20a560fa…, + validação, resolução de caminhos, JSON versionado e `executar()`).
 - `01_Motor/le_planilha_caixa.py` — leitor da planilha Caixa (não validado; ver HOMOLOGACAO.md).
 - `docs/` — `API_MOTOR.md`, `HOMOLOGACAO.md`, `CRITERIOS_NBR14653-2_VERIFICADOS.md` (versionados) e
@@ -51,7 +51,8 @@ python3 -m pytest -q tests/
 - Item 3 = III só se **todas** as amostras usadas tiverem foto e conferência no local; senão II.
 - Precisão (Tabela 5): amplitude IC 80% ≤ 30 / 40 / 50%.
 - Micronumerosidade (Anexo A): n ≥ 3(k+1); cada classe de dicotômica/código ni ≥ 3 (n ≤ 30),
-  ≥ 10% n (30 < n ≤ 100), ≥ 10 (n > 100). **Ainda não implementado.**
+  ≥ 10% n (30 < n ≤ 100), ≥ 10 (n > 100). Verificada pelo motor (1.2.0): alerta, **não** muda o grau.
+  Marque códigos (1, 2, 3…) com `"codigo_alocado": true` no config. Conte as classes antes de usar uma dicotômica.
 - Campo de arbítrio ±15%, só para variável relevante fora do modelo, justificada. Prática: não usar.
 - Arredondamento até 1% (Parte 1, a conferir). Fatores: Tabelas 3/4, B.2.2, B.3. Evolutivo e custo:
   Tabelas 6/7/10/11, Ross-Heidecke, BDI 22,12% (TCU 2622/2013), 9.5.2.1.
@@ -67,6 +68,7 @@ python3 -m pytest -q tests/
 ## Próximos passos (handoff §7.1)
 Feito na 1.1.0: `main` no fim; caminhos (pasta do config > raiz; erro em ausência/ambiguidade); JSON versionado
 (`--json`, `--saida-json`); validação do config e das amostras; `executar()`; testes (sintéticos + 6 casos reais).
-Próximos: micronumerosidade (Anexo A); regra da amostra homogênea; endereço completo; item 3 automático;
+Feito na 1.2.0: micronumerosidade (alerta, sem mudar o grau) e `codigo_alocado`.
+Próximos: regra da amostra homogênea; endereço completo; item 3 automático;
 saneamento assistido; arredondamento, extenso e equação não transformada; módulos fatores e evolutivo;
 gerador de laudo; exportação SisDEA. Parte 3 só após conferir a norma. Decisões pendentes: docs/HOMOLOGACAO.md.

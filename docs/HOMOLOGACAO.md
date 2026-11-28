@@ -9,7 +9,8 @@ homologados e aparecem em `pendencias_homologacao` no JSON. Cada um exige decis�
 |---|---|---|
 | `ITEM1_DA_CONFIGURACAO` | Item 1 (caracterização do avaliando) vem do config, padrão 3; o motor não verifica | `item1_caracterizacao` |
 | `ITEM3_DA_CONFIGURACAO` | Item 3 (identificação dos dados) vem do config, padrão 2. Grau III exige foto e vistoria no local de **todos** os dados usados. Se houver coluna `conferido`, o motor compara e alerta (`ITEM3_ACIMA_DA_EVIDENCIA`), mas **não altera** a pontuação | `item3_identificacao`, `item3_automatico()` |
-| `MICRONUMEROSIDADE_NAO_VERIFICADA` | Anexo A: ni ≥ 3 (n ≤ 30), ≥ 10% de n (30 < n ≤ 100), ≥ 10 (n > 100) por característica de dicotômica/código. O JSON traz as contagens das dicotômicas como informação; códigos alocados não são identificados | a implementar |
+| `MICRONUMEROSIDADE_EFEITO_NO_GRAU` | **Verificação implementada na 1.2.0** (Anexo A: ni ≥ 3 / 10% de n / 10; n ≥ 3(k+1)). Quando não atende, o motor alerta, mas **não altera** pontos nem graus. Falta confirmar na norma o efeito exato no enquadramento | `micronumerosidade()` |
+| `CODIGOS_ALOCADOS_NAO_DECLARADOS` | Códigos alocados só são verificados se marcados com `"codigo_alocado": true` no config; o motor não os reconhece sozinho. Revisar os configs do acervo | config |
 | Importador Caixa | `le_planilha_caixa.py` não foi alterado nem validado; colunas de padrão e conservação deslocadas a partir da amostra 17 da planilha do Alex. Conferir com o relatório do SisDEA antes de usar | `01_Motor/le_planilha_caixa.py` |
 
 ## Critérios e evidências ainda não homologados
@@ -30,6 +31,7 @@ homologados e aparecem em `pendencias_homologacao` no JSON. Cada um exige decis�
 | Data | Decisão |
 |---|---|
 | 28/11/2026 | Laudos Caixa: o valor central do laudo é o do relatório do SisDEA; a estimativa do motor serve só para conferência |
+| 28/11/2026 | Micronumerosidade: verificar sempre; quando não atendida, alertar sem alterar o enquadramento até confirmar o efeito na norma. Regra de trabalho: contar as classes antes de pôr uma dicotômica no modelo |
 
 ## Perfis — requisitos a conferir (referências do handoff, não homologadas)
 

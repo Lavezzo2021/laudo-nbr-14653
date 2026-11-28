@@ -74,3 +74,12 @@ def test_alertas_esperados(m, nome):
     """Alertas conhecidos do acervo (ex.: ŷ fora do domínio da inversa) devem aparecer, não virar NaN silencioso."""
     _, out = _roda(m, nome)
     assert set(_hand()[nome]['alertas_esperados']) <= {a['codigo'] for a in out['alertas']}
+
+
+@pytest.mark.parametrize('nome', [n for n, h in _hand().items() if 'micronumerosidade_atende' in h])
+def test_micronumerosidade_acervo(m, nome):
+    """Anexo A nos casos reais. O enquadramento histórico deve continuar igual (a regra só gera alerta)."""
+    h = _hand()[nome]
+    b, out = _roda(m, nome)
+    assert out['diagnosticos']['micronumerosidade']['atende'] is h['micronumerosidade_atende']
+    assert out['fundamentacao']['grau'] == b['grau_fund']

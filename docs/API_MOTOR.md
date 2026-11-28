@@ -1,8 +1,8 @@
-# Motor NBR 14653-2 — interface (versão 1.1.0)
+# Motor NBR 14653-2 — interface (versão 1.2.0)
 
-O motor `01_Motor/motor_nbr14653.py` é a **fonte de cálculo da regressão**. A versão 1.1.0 não altera nenhuma
-conta da versão 1.0.0 (pacote do claude.ai, md5 `20a560fa…`): só acrescenta validação, resolução de caminhos,
-saída JSON e a função `executar()`. O relatório em texto e a opção `--busca` produzem saída idêntica à 1.0.0.
+O motor `01_Motor/motor_nbr14653.py` é a **fonte de cálculo da regressão**. As versões 1.1.0 e 1.2.0 não alteram nenhuma
+conta da versão 1.0.0 (pacote do claude.ai, md5 `20a560fa…`): acrescentam validação, resolução de caminhos,
+saída JSON, a função `executar()` e (1.2.0) a verificação de micronumerosidade, que só gera alerta. O relatório em texto e a opção `--busca` produzem saída idêntica à 1.0.0.
 
 ## Linha de comando
 
@@ -15,7 +15,8 @@ python3 01_Motor/motor_nbr14653.py CONFIG.json --saida-json r.json   # texto na 
 ```
 
 Pode ser executado de qualquer diretório. Código de saída: `0` sucesso; `1` erro de configuração ou de amostras
-(mensagem em `stderr`, sem traceback); `2` uso incorreto. Avisos (ex.: chave desconhecida no config) vão para `stderr`.
+(mensagem em `stderr`, sem traceback); `2` uso incorreto. Avisos (ex.: chave desconhecida no config) e ALERTAS (micronumerosidade não atendida, código ou dicotômica
+fora da amostra) vão para `stderr`; o relatório em `stdout` continua idêntico ao da 1.0.0.
 
 ## Resolução do caminho de `"amostras"` (precedência)
 
@@ -42,7 +43,7 @@ resultado = motor.executar(cfg, busca_modelos=True)                   # inclui '
 ```
 
 - **Entrada:** config no formato abaixo (caminho ou `dict`); opcionalmente `amostras` (`pandas.DataFrame`) e `raiz`.
-- **Saída:** `dict` JSON-serializável (sem NaN/Infinity), esquema `laudo-nbr14653/resultado` versão `1.0`.
+- **Saída:** `dict` JSON-serializável (sem NaN/Infinity), esquema `laudo-nbr14653/resultado` versão `1.1`.
 - **Erros:** `motor.ErroConfiguracao` e `motor.ErroAmostras` (ambos subclasses de `ValueError`); `str(e)` traz
   todos os problemas e `e.erros` a lista.
 - Funções auxiliares públicas: `carrega_config`, `validar_config`, `resolve_amostras`, `carrega_amostras`,
@@ -62,6 +63,7 @@ resultado = motor.executar(cfg, busca_modelos=True)                   # inclui '
 | `coluna_area_unitario` | não (`area_privativa`) | chave presente em `avaliando`, número finito > 0 |
 | `variaveis[]` | sim (≥ 1) | `nome`, `coluna` (sem repetição, ≠ dependente), `transf` ∈ `x`, `1/x`, `ln(x)`, `x²`, `√x`, `1/x²`, `1/√x` |
 | `variaveis[].dicotomica` | não | booleano; dicotômica só `x`, valores 0/1, não constante |
+| `variaveis[].codigo_alocado` | não | booleano; variável em escala 1, 2, 3… (valores inteiros); não pode ser dicotômica. Ativa a micronumerosidade por código e o alerta de código fora da amostra (A.6) |
 | `variaveis[].sinal_esperado` | não | `"+"` ou `"-"` |
 | `avaliando` | sim | valor numérico finito para cada coluna; dentro do domínio da transformação |
 | `item1_caracterizacao`, `item3_identificacao` | não (3 e 2) | 1, 2 ou 3 — **definidos pelo avaliador, não verificados** |
@@ -73,7 +75,7 @@ NaN/Infinity no JSON são rejeitados. Chaves desconhecidas geram aviso, não err
 domínio da transformação respeitado (`ln`/`√` > 0; inversas ≠ 0), dicotômicas 0/1, ids únicos, n > k+1 e matriz
 do modelo de posto completo. Dados desabilitados não são verificados.
 
-## Resultado JSON (esquema 1.0)
+## Resultado JSON (esquema 1.1)
 
 | Chave | Conteúdo |
 |---|---|
@@ -82,15 +84,23 @@ do modelo de posto completo. Dados desabilitados não são verificados.
 | `amostra` | `n_total`, `n_efetiva`, `k`, ids utilizados e desabilitados |
 | `modelo` | dependente e variáveis com transformação, equação transformada, graus de liberdade |
 | `coeficientes[]` | b, erro-padrão, t, significância (%), VIF, elasticidade no avaliando (%) |
-| `diagnosticos` | R, R², R² ajustado, F e significância, erro-padrão, normalidade (±1/±1,64/±1,96 e KS), outliers, sinais, extrapolação, contagens das dicotômicas (informativas), `por_dado` (observado, estimado, resíduo padronizado, alavancagem, Cook) |
+| `diagnosticos` | R, R², R² ajustado, F e significância, erro-padrão, normalidade (±1/±1,64/±1,96 e KS), outliers, sinais, extrapolação, `micronumerosidade` (Anexo A: n mínimo geral, limite por característica, contagem e `atende` por classe), `classes_dicotomicas` (legado 1.0), `por_dado` (observado, estimado, resíduo padronizado, alavancagem, Cook) |
 | `estimativa` | definição adotada, área, valor unitário e total centrais |
 | `intervalo_confianca_80` | mín./máx. unitário e total, amplitude total/inferior/superior (%) — base do grau de precisão |
 | `intervalo_predicao_80` | campo próprio, informativo; não entra no enquadramento |
 | `campo_arbitrio` | ±15% (unitário e total) |
-| `fundamentacao` | pontos dos itens 1–6 com `origem` (`calculado`/`configuracao`) e `homologado`; total e grau |
+| `fundamentacao` | pontos dos itens 1–6 com `origem` (`calculado`/`configuracao`) e `homologado`; total e grau; `micronumerosidade{atende, considerada_no_grau: false}` |
 | `precisao` | amplitude e grau (Tabela 5) |
 | `alertas[]` | `{codigo, nivel, mensagem}` — dicas para subir de grau, extrapolação, dados fora do domínio etc. |
 | `pendencias_homologacao[]` | `{codigo, mensagem}` — o que precisa de validação antes da emissão (docs/HOMOLOGACAO.md) |
 | `busca[]` | só com `--busca`/`busca_modelos=True` |
 
-Mudança incompatível no esquema ⇒ incrementar `esquema_versao`.
+Histórico do esquema: **1.0** (motor 1.1.0); **1.1** (motor 1.2.0) acrescenta `diagnosticos.micronumerosidade` e
+`fundamentacao.micronumerosidade` (compatível). Mudança incompatível ⇒ incrementar o número principal.
+
+## Micronumerosidade (Anexo A)
+
+Limite por característica: ni ≥ 3 (n ≤ 30); ni ≥ 10% de n (30 < n ≤ 100); ni ≥ 10 (n > 100), com n = dados usados.
+Também confere n ≥ 3(k+1). Dicotômicas: classes 0 e 1. Códigos alocados: cada valor observado (é preciso marcar
+`codigo_alocado: true`). Se não atender: alerta `MICRONUMEROSIDADE_NAO_ATENDIDA` e pendência
+`MICRONUMEROSIDADE_EFEITO_NO_GRAU`. **Pontos e graus não são alterados** (enquadramento histórico reproduzível).
