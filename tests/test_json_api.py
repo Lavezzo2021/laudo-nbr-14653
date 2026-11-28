@@ -5,14 +5,14 @@ from conftest import SINT, MOTOR
 
 CHAVES = {'esquema', 'esquema_versao', 'motor', 'gerado_em', 'entradas', 'amostra', 'modelo', 'coeficientes', 'diagnosticos',
           'estimativa', 'intervalo_confianca_80', 'intervalo_predicao_80', 'campo_arbitrio', 'fundamentacao', 'precisao',
-          'alertas', 'pendencias_homologacao'}
+          'resultado_final', 'alertas', 'pendencias_homologacao'}
 ESP = json.loads((SINT / 'esperado_original.json').read_text(encoding='utf-8'))
 
 
 def test_executar_por_caminho(m):
     out = m.executar(SINT / 'config.json')
     assert set(out) == CHAVES
-    assert out['esquema'] == 'laudo-nbr14653/resultado' and out['esquema_versao'] == '1.4'
+    assert out['esquema'] == 'laudo-nbr14653/resultado' and out['esquema_versao'] == '1.5'
     assert out['motor']['versao'] == m.MOTOR_VERSAO
     assert out['amostra']['n_efetiva'] == ESP['n'] and out['amostra']['n_total'] == ESP['n_total']
     assert out['amostra']['ids_desabilitados'] == ['S004', 'S018']
@@ -68,7 +68,7 @@ def test_cli_saida_json_mantem_texto(tmp_path):
     r = subprocess.run([sys.executable, str(MOTOR), str(SINT / 'config.json'), '--saida-json', str(arq)],
                        capture_output=True, text=True, check=True)
     assert r.stdout == (SINT / 'relatorio_esperado.txt').read_text(encoding='utf-8')
-    assert json.loads(arq.read_text(encoding='utf-8'))['esquema_versao'] == '1.4'
+    assert json.loads(arq.read_text(encoding='utf-8'))['esquema_versao'] == '1.5'
 
 
 def test_cli_opcao_desconhecida():

@@ -381,10 +381,10 @@ import hashlib, os, re
 from datetime import datetime, timezone
 from pathlib import Path
 
-MOTOR_VERSAO = '1.5.0'
+MOTOR_VERSAO = '1.6.0'
 MOTOR_BASE = 'pacote claude.ai 27/11/2026 (md5 20a560fa5cd0690afb52afcdf76d3e33) = 1.0.0'
 ESQUEMA_RESULTADO = 'laudo-nbr14653/resultado'
-ESQUEMA_RESULTADO_VERSAO = '1.4'   # 1.1: + micronumerosidade; 1.2: + estimativa.lognormal; 1.3: + identificacao_dados; 1.4: + saneamento (opcional)
+ESQUEMA_RESULTADO_VERSAO = '1.5'   # 1.1: + micronumerosidade; 1.2: + lognormal; 1.3: + identificacao_dados; 1.4: + saneamento; 1.5: + resultado_final
 RAIZ_PROJETO = Path(__file__).resolve().parent.parent
 PERFIS = ('caixa', 'reforma_tributaria', 'particular')
 
@@ -882,6 +882,47 @@ def saneamento_txt(sn):
     return '\n'.join(L)
 
 
+# ---------------------------------------------------------------- resultado final (arredondamento e extenso)
+def _apresentacao():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import apresentacao
+    return apresentacao
+
+
+def resultado_final(r, cfg):
+    """Valor final para o laudo: base (tendência central do motor; em perfil Caixa com ln(y), a moda do SisDEA),
+    arredondada a 3 algarismos significativos (limite de 1% conferido) e por extenso. Não substitui a decisão
+    do avaliador: a base adotada fica declarada em 'base'."""
+    ap = _apresentacao()
+    unitario = cfg['dependente'].get('unitario', True)
+    ln = estimativas_lognormal(r, cfg)
+    if ln and cfg.get('perfil') == 'caixa':
+        base, origem = ln['total']['moda']['central'], 'moda exp(ẑ − s²) — critério do SisDEA (perfil Caixa)'
+    else:
+        base = r['total']['central'] if unitario else r['unit']['central']
+        origem = 'tendência central do motor g⁻¹(x₀ᵀb)' + (' (mediana; moda × mediana pendente fora da Caixa)' if ln else '')
+    a = ap.arredonda(base)
+    area = (r['total']['central'] / r['unit']['central']) if unitario and r['unit']['central'] else None
+    return {'base': origem, 'valor_calculado': _f(base), 'valor_arredondado': _f(a['arredondado']),
+            'diferenca_arredondamento_pct': _f(a['diferenca_pct']), 'dentro_do_limite': bool(a['dentro_do_limite']),
+            'regra_arredondamento': a['regra'], 'extenso': ap.reais_extenso(a['arredondado']),
+            'unitario_equivalente': _f(a['arredondado'] / area) if area else None,
+            'texto': f"R$ {ap.fmt_br(a['arredondado'])} ({ap.reais_extenso(a['arredondado'])})",
+            'grau_fundamentacao': r['grau_fund'], 'grau_precisao': r['grau_prec']}
+
+
+def resultado_final_txt(rf, eq):
+    return '\n'.join([
+        '', 'RESULTADO FINAL (para o laudo)',
+        f"  Base: {rf['base']}", f"  Valor calculado: R$ {fmt(rf['valor_calculado'])}",
+        f"  Valor final: {rf['texto']}",
+        f"  Arredondamento: {rf['diferenca_arredondamento_pct']:+.3f}% "
+        f"({'dentro' if rf['dentro_do_limite'] else 'FORA'} do limite de 1% — Parte 1 a conferir)"
+        + (f"  | unitário equivalente R$ {fmt(rf['unitario_equivalente'])}/m²" if rf['unitario_equivalente'] else ''),
+        f"  Graus: fundamentação {rf['grau_fundamentacao']}, precisão {rf['grau_precisao']}",
+        f"  Equação (forma não transformada, A.9): {eq['texto']}"])
+
+
 # ---------------------------------------------------------------- pendências e perfis
 REQUISITOS_PERFIL = {
     'caixa': [
@@ -970,8 +1011,8 @@ def _alertas_e_pendencias(r, cfg, df_all):
             al.append(dict(codigo='ENDERECO_INCOMPLETO', nivel='aviso', mensagem=msg + ' (impede o grau III).'))
     pend.append(dict(codigo='AMOSTRA_HOMOGENEA_NAO_APLICADA', mensagem='Regra da amostra homogênea (9.2.1.6.1) não implementada.'))
     pend.append(dict(codigo='KS_NAO_LILLIEFORS', mensagem='Teste KS com média e DP estimados (p-valor otimista); não é Lilliefors.'))
-    pend.append(dict(codigo='ARREDONDAMENTO_NAO_APLICADO', mensagem='Arredondamento (até 1%, Parte 1 — a conferir) não é aplicado; '
-                     'valores são brutos.'))
+    pend.append(dict(codigo='ARREDONDAMENTO_A_CONFERIR', mensagem='Valor final arredondado a 3 algarismos significativos '
+                     '(prática do projeto) com limite de 1% da NBR 14653-1:2019 — critério da Parte 1 ainda não conferido.'))
     ln = estimativas_lognormal(r, cfg)
     if ln:
         mo = ln['total']['moda']['central'] if cfg['dependente'].get('unitario', True) else ln['unitario']['moda']['central']
@@ -1070,6 +1111,7 @@ def resultado_json(r, cfg, meta=None, avisos=None, df_all=None):
                            'dicotomica': bool(v.get('dicotomica')), 'sinal_esperado': v.get('sinal_esperado')}
                           for v in cfg['variaveis']],
             'equacao_transformada': r['equacao'], 'graus_liberdade_residuo': int(f['dfe']),
+            'equacao_nao_transformada': _apresentacao().equacao_nao_transformada(cfg, [float(x) for x in f['b']]),
         },
         'coeficientes': [{'variavel': c['variavel'], 'transformacao': c['transf'] or None, 'b': _f(c['b']),
                           'erro_padrao': _f(f['se'][i]), 't': _f(c['t']), 'significancia_pct': _f(c['sig']),
@@ -1127,6 +1169,7 @@ def resultado_json(r, cfg, meta=None, avisos=None, df_all=None):
                                   'considerada_no_grau': False},
         },
         'precisao': {'referencia': 'NBR 14653-2:2011, Tabela 5', 'amplitude_pct': _f(r['amplitude_pct']), 'grau': r['grau_prec']},
+        'resultado_final': resultado_final(r, cfg),
         'alertas': al,
         'pendencias_homologacao': pend,
     }
@@ -1179,9 +1222,10 @@ def executar(config, *, config_path=None, amostras=None, raiz=RAIZ_PROJETO, busc
 
 
 # ---------------------------------------------------------------- linha de comando
-USO = '''Uso: python3 01_Motor/motor_nbr14653.py CONFIG.json [--busca] [--saneamento] [--graficos] [--json] [--saida-json ARQ]
+USO = '''Uso: python3 01_Motor/motor_nbr14653.py CONFIG.json [--busca] [--final] [--saneamento] [--graficos] [--json] [--saida-json ARQ]
   (sem opções)      relatório em texto, como antes
   --busca           lista as 15 melhores combinações de transformações antes do relatório
+  --final          mostra o valor final arredondado, por extenso, e a equação não transformada
   --saneamento      sugere exclusões por resíduo (|z| > 2, um dado por vez, até 2 rodadas), sem alterar nada
   --graficos        grava aderencia.png e residuos.png na pasta do config
   --json            imprime o resultado em JSON (esquema laudo-nbr14653/resultado 1.0) no lugar do texto
@@ -1193,7 +1237,7 @@ def main(argv=None):
     if not argv or argv[0] in ('-h', '--help'):
         print(USO); return 0 if argv else 2
     cfg_path, opts = argv[0], argv[1:]
-    validas = {'--busca', '--saneamento', '--graficos', '--json', '--saida-json'}
+    validas = {'--busca', '--final', '--saneamento', '--graficos', '--json', '--saida-json'}
     saida_json = None
     if '--saida-json' in opts:
         i = opts.index('--saida-json')
@@ -1240,6 +1284,9 @@ def main(argv=None):
                                'CAIXA_VALOR_DA_MODA') or (a['codigo'] == 'ENDERECO_INCOMPLETO' and a['nivel'] == 'alerta'):
                 print(f"ALERTA: {a['mensagem']}", file=sys.stderr)
         print(relatorio_txt(r, cfg))
+        if '--final' in opts:
+            print(resultado_final_txt(resultado_final(r, cfg),
+                                      _apresentacao().equacao_nao_transformada(cfg, [float(x) for x in r['fit']['b']])))
         if '--saneamento' in opts:
             print(saneamento_txt(saneamento(cfg, df_all)))
     if '--graficos' in opts:

@@ -1,14 +1,15 @@
-# Motor NBR 14653-2 — interface (versão 1.5.0)
+# Motor NBR 14653-2 — interface (versão 1.6.0)
 
-O motor `01_Motor/motor_nbr14653.py` é a **fonte de cálculo da regressão**. As versões 1.1.0 a 1.5.0 não alteram nenhuma
+O motor `01_Motor/motor_nbr14653.py` é a **fonte de cálculo da regressão**. As versões 1.1.0 a 1.6.0 não alteram nenhuma
 conta da versão 1.0.0 (pacote do claude.ai, md5 `20a560fa…`): acrescentam validação, resolução de caminhos,
-saída JSON, a função `executar()` (1.2.0) a verificação de micronumerosidade, que só gera alerta, (1.3.0) moda/mediana/média para `ln(y)` (1.4.0) a verificação de endereço completo/fonte e o item 3 por evidência e (1.5.0) o saneamento assistido. O relatório em texto e a opção `--busca` produzem saída idêntica à 1.0.0.
+saída JSON, a função `executar()` (1.2.0) a verificação de micronumerosidade, que só gera alerta, (1.3.0) moda/mediana/média para `ln(y)` (1.4.0) a verificação de endereço completo/fonte e o item 3 por evidência (1.5.0) o saneamento assistido e (1.6.0) o resultado final (arredondamento, extenso, equação não transformada). O relatório em texto e a opção `--busca` produzem saída idêntica à 1.0.0.
 
 ## Linha de comando
 
 ```bash
 python3 01_Motor/motor_nbr14653.py CONFIG.json                       # relatório em texto (como antes)
 python3 01_Motor/motor_nbr14653.py CONFIG.json --busca               # + 15 melhores transformações
+python3 01_Motor/motor_nbr14653.py CONFIG.json --final               # + valor final arredondado, por extenso e equação não transformada
 python3 01_Motor/motor_nbr14653.py CONFIG.json --saneamento          # + sugestão de exclusões por resíduo (não altera nada)
 python3 01_Motor/motor_nbr14653.py CONFIG.json --graficos            # + aderencia.png e residuos.png na pasta do config
 python3 01_Motor/motor_nbr14653.py CONFIG.json --json                # JSON no lugar do texto
@@ -45,7 +46,7 @@ resultado = motor.executar(cfg, sanear=True)                          # inclui '
 ```
 
 - **Entrada:** config no formato abaixo (caminho ou `dict`); opcionalmente `amostras` (`pandas.DataFrame`) e `raiz`.
-- **Saída:** `dict` JSON-serializável (sem NaN/Infinity), esquema `laudo-nbr14653/resultado` versão `1.4`.
+- **Saída:** `dict` JSON-serializável (sem NaN/Infinity), esquema `laudo-nbr14653/resultado` versão `1.5`.
 - **Erros:** `motor.ErroConfiguracao` e `motor.ErroAmostras` (ambos subclasses de `ValueError`); `str(e)` traz
   todos os problemas e `e.erros` a lista.
 - Funções auxiliares públicas: `carrega_config`, `validar_config`, `resolve_amostras`, `carrega_amostras`,
@@ -79,14 +80,14 @@ NaN/Infinity no JSON são rejeitados. Chaves desconhecidas geram aviso, não err
 domínio da transformação respeitado (`ln`/`√` > 0; inversas ≠ 0), dicotômicas 0/1, ids únicos, n > k+1 e matriz
 do modelo de posto completo. Dados desabilitados não são verificados.
 
-## Resultado JSON (esquema 1.4)
+## Resultado JSON (esquema 1.5)
 
 | Chave | Conteúdo |
 |---|---|
 | `esquema`, `esquema_versao`, `motor{nome, versao, base}`, `gerado_em` | identificação |
 | `entradas` | título, perfil, caminho e SHA-256 do config e das amostras, regra de resolução |
 | `amostra` | `n_total`, `n_efetiva`, `k`, ids utilizados e desabilitados |
-| `modelo` | dependente e variáveis com transformação, equação transformada, graus de liberdade |
+| `modelo` | dependente e variáveis com transformação, equação transformada, `equacao_nao_transformada{forma, texto}` (A.9), graus de liberdade |
 | `coeficientes[]` | b, erro-padrão, t, significância (%), VIF, elasticidade no avaliando (%) |
 | `diagnosticos` | R, R², R² ajustado, F e significância, erro-padrão, normalidade (±1/±1,64/±1,96 e KS), outliers, sinais, extrapolação, `micronumerosidade` (Anexo A: n mínimo geral, limite por característica, contagem e `atende` por classe), `identificacao_dados` (9.2.1.1: colunas usadas, ids sem endereço/número/fonte, `atende_grau_iii`), `classes_dicotomicas` (legado 1.0), `por_dado` (observado, estimado, resíduo padronizado, alavancagem, Cook) |
 | `estimativa` | definição adotada, área, valor unitário e total centrais; `lognormal` (só `ln(y)`): `s2`, fatores e, para unitário e total, `moda` (central, IC 80%, predição — **critério do SisDEA**), `mediana` (= central do motor) e `media` |
@@ -95,13 +96,14 @@ do modelo de posto completo. Dados desabilitados não são verificados.
 | `campo_arbitrio` | ±15% (unitário e total) |
 | `fundamentacao` | pontos dos itens 1–6 com `origem` (`calculado`/`configuracao`) e `homologado`; total e grau; `micronumerosidade{atende, considerada_no_grau: false}`; `requisitos_grau_iii{endereco_e_fonte, item3_evidencia, considerados_no_grau: false}`; item 3 com `origem` `configuracao`/`evidencia`/`auto_sem_evidencia` |
 | `precisao` | amplitude e grau (Tabela 5) |
+| `resultado_final` | `base` (central do motor; em Caixa com `ln(y)`, a moda), `valor_calculado`, `valor_arredondado` (3 algarismos significativos), `diferenca_arredondamento_pct`, `dentro_do_limite` (1%), `extenso`, `unitario_equivalente`, `texto` ("R$ … (… reais)"), graus |
 | `alertas[]` | `{codigo, nivel, mensagem}` — dicas para subir de grau, extrapolação, dados fora do domínio etc. |
 | `pendencias_homologacao[]` | `{codigo, mensagem}` — o que precisa de validação antes da emissão (docs/HOMOLOGACAO.md) |
 | `busca[]` | só com `--busca`/`busca_modelos=True` |
 | `saneamento` | só com `--saneamento`/`sanear=True`: critério, `original`, `passos[]` (id, resíduo/DP, Cook, antes/depois com valor, R², pontos e graus, `variacao_valor_pct`, `sobe_grau`), `excluidos_sugeridos`, `final`, `influencia_outliers_originais[]` (cada outlier retirado sozinho), `restam_outliers`, `avisos`, `aplicado: false` |
 
 Histórico do esquema: **1.0** (motor 1.1.0); **1.1** (motor 1.2.0) acrescenta `diagnosticos.micronumerosidade` e
-`fundamentacao.micronumerosidade` (compatível); **1.2** (motor 1.3.0) acrescenta `estimativa.lognormal`; **1.3** (motor 1.4.0) acrescenta `diagnosticos.identificacao_dados` e `fundamentacao.requisitos_grau_iii`; **1.4** (motor 1.5.0) acrescenta `saneamento` opcional (compatíveis). Mudança incompatível ⇒ incrementar o número principal.
+`fundamentacao.micronumerosidade` (compatível); **1.2** (motor 1.3.0) acrescenta `estimativa.lognormal`; **1.3** (motor 1.4.0) acrescenta `diagnosticos.identificacao_dados` e `fundamentacao.requisitos_grau_iii`; **1.4** (motor 1.5.0) acrescenta `saneamento` opcional; **1.5** (motor 1.6.0) acrescenta `resultado_final` e `modelo.equacao_nao_transformada` (compatíveis). Mudança incompatível ⇒ incrementar o número principal.
 
 ## Micronumerosidade (Anexo A)
 
@@ -138,3 +140,11 @@ dado, R², graus e distância de Cook, e também o efeito de retirar sozinho cad
 exclusão sugerida subir o grau, o passo é marcado `sobe_grau` e sai o aviso da regra 8 (nunca excluir só para subir o
 grau). Para aplicar, o avaliador marca `habilitado = 0` no dado, registra a justificativa (coluna `motivo_exclusao`) e
 informa no laudo o valor com e sem o dado.
+
+## Resultado final e apresentação (`01_Motor/apresentacao.py`)
+
+- `arredonda(valor)`: 3 algarismos significativos (prática dos laudos do projeto: 720.018,63 → 720.000;
+  7.811.075,53 → 7.810.000), conferindo o limite de 1% (Parte 1 — a conferir). Diferença máxima: 0,5%.
+- `reais_extenso(valor)`: "sete milhões, oitocentos e dez mil reais"; "sete milhões de reais"; centavos quando houver.
+- `equacao_nao_transformada(cfg, b)`: `ln(y)` vira produto (`x^b` para `ln(x)`, `e^(b·g(x))` para as demais);
+  as outras transformações viram `y = g⁻¹(b0 + Σ b·g(x))`.

@@ -75,7 +75,7 @@ def test_executar_json_e_cli(m, cfg_sint, tmp_path):
     d = _df([('S010', 1.8)])
     out = m.executar(cfg_sint, amostras=d, sanear=True)
     json.dumps(out['saneamento'], allow_nan=False)
-    assert out['esquema_versao'] == '1.4' and 'saneamento' in out
+    assert out['esquema_versao'] == '1.5' and 'saneamento' in out
     assert 'saneamento' not in m.executar(cfg_sint, amostras=d)
     d.to_csv(tmp_path / 'amostras.csv', index=False)
     (tmp_path / 'config.json').write_text((SINT / 'config.json').read_text(encoding='utf-8'), encoding='utf-8')

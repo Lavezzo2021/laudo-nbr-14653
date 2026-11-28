@@ -91,3 +91,14 @@ def test_endereco_completo_acervo(m, nome):
     b, out = _roda(m, nome)
     assert out['diagnosticos']['identificacao_dados']['atende_grau_iii'] is _hand()[nome]['endereco_atende']
     assert out['fundamentacao']['grau'] == b['grau_fund']
+
+
+@pytest.mark.parametrize('nome', [n for n, h in _hand().items() if 'valor_final' in h])
+def test_valor_final_arredondado(m, nome):
+    """Valor final dos laudos (handoff Anexo A / §2.6): 3 algarismos significativos."""
+    h = _hand()[nome]
+    _, out = _roda(m, nome)
+    rf = out['resultado_final']
+    assert rf['valor_arredondado'] == h['valor_final']
+    if 'unitario_final' in h:
+        assert round(rf['unitario_equivalente'], 2) == h['unitario_final']

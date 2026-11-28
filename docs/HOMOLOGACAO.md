@@ -22,7 +22,7 @@ homologados e aparecem em `pendencias_homologacao` no JSON. Cada um exige decis�
 | `ENDERECO_INCOMPLETO` / `ENDERECO_COMPLETO_NAO_VERIFICADO` | **Verificação implementada na 1.4.0** (9.2.1.1): rua, número válido e fonte (link/informante) de todos os dados usados. Número aceito da coluna própria ou, se faltar, do endereço após vírgula/"nº". Alerta (grau III) ou aviso (demais), **sem alterar o grau**. Sem coluna de endereço: fica pendente — declarar em `colunas_identificacao` |
 | `AMOSTRA_HOMOGENEA_NAO_APLICADA` | Regra 9.2.1.6.1 não implementada |
 | `KS_NAO_LILLIEFORS` | KS com média e DP estimados (p-valor otimista) |
-| `ARREDONDAMENTO_NAO_APLICADO` | Limite de 1% vem da Parte 1 (2019), **não conferida** |
+| `ARREDONDAMENTO_A_CONFERIR` | **Aplicado na 1.6.0** em `resultado_final`: 3 algarismos significativos (reproduz os laudos do handoff), com conferência do limite de 1% — que vem da Parte 1 (2019), **não conferida** |
 | `REQUISITOS_GRAU_III` | Laudo completo, análise de sinais e elasticidades, endereços e fontes, valor final = tendência central |
 | `EXTRAPOLACAO_DICOTOMICA` (alerta) | Dicotômica fora da amostra é vedada (A.5); o item 4 atual pode não refletir isso (bug 14 do handoff). Enquadramento mantido para reprodutibilidade |
 | `CAIXA_VALOR_DA_MODA` (alerta) | Perfil Caixa com `ln(y)`: lembra que o valor do laudo é a moda do SisDEA, com o valor calculado |

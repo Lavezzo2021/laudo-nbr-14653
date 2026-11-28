@@ -21,8 +21,10 @@ claude.ai) e `docs/CRITERIOS_NBR14653-2_VERIFICADOS.md` (critérios conferidos).
 8. Nunca excluir dado só para subir o grau. O grau declarado é o que a tabela dá.
 
 ## Estrutura
-- `01_Motor/motor_nbr14653.py` — **fonte de cálculo da regressão** (versão 1.5.0 = cálculo idêntico à 1.0.0 do
+- `01_Motor/motor_nbr14653.py` — **fonte de cálculo da regressão** (versão 1.6.0 = cálculo idêntico à 1.0.0 do
   pacote, md5 20a560fa…, + validação, resolução de caminhos, JSON versionado e `executar()`).
+- `01_Motor/apresentacao.py` — arredondamento (3 algarismos significativos, limite 1%), valor por extenso, equação
+  na forma não transformada (A.9).
 - `01_Motor/importa_sisdea.py` — importa relatório PDF do SisDEA (amostras, config, resultados) e confere com o motor.
 - `01_Motor/le_planilha_caixa.py` — leitor da planilha Caixa (não validado; ver HOMOLOGACAO.md).
 - `docs/` — `API_MOTOR.md`, `HOMOLOGACAO.md`, `CRITERIOS_NBR14653-2_VERIFICADOS.md` (versionados) e
@@ -41,7 +43,7 @@ testes compartilháveis usam `tests/sintetico/`.
 
 ```bash
 pip install -r requirements.txt
-python3 01_Motor/motor_nbr14653.py <config.json> [--busca] [--saneamento] [--graficos] [--json | --saida-json ARQ]
+python3 01_Motor/motor_nbr14653.py <config.json> [--busca] [--final] [--saneamento] [--graficos] [--json | --saida-json ARQ]
 python3 -m pytest -q tests/
 ```
 
@@ -76,6 +78,7 @@ Feito na 1.2.0: micronumerosidade (alerta, sem mudar o grau) e `codigo_alocado`.
 Feito na 1.3.0: moda/mediana/média em `ln(y)`; importador de relatórios SisDEA (179 reais: 159 exatos, 11 ≤ 0,7%, 9 não lidos).
 Feito na 1.4.0: endereço completo/fonte (9.2.1.1) e item 3 por evidência (`"item3_identificacao": "auto"`), só alertas.
 Feito na 1.5.0: saneamento assistido (`--saneamento`): sugere, não aplica; valor com/sem cada dado.
+Feito na 1.6.0: `resultado_final` (arredondado, extenso) e equação não transformada (`--final`).
 Pendente: definir a estimativa de `ln(y)` fora da Caixa (Carneiro Leão: moda −7,34%; ver HOMOLOGACAO.md).
-Próximos: regra da amostra homogênea; arredondamento, extenso e equação não transformada; módulos fatores e evolutivo;
+Próximos: regra da amostra homogênea; módulos fatores e evolutivo;
 gerador de laudo; exportação SisDEA. Parte 3 só após conferir a norma. Decisões pendentes: docs/HOMOLOGACAO.md.
