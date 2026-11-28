@@ -197,6 +197,19 @@ def le_avaliando(txt, nomes):
     return out
 
 
+def le_projecao(txt, nomes):
+    """'Dados para a projeção de valores' (quando existe): valores EXATOS do avaliando usados pelo SisDEA."""
+    m = re.search(r'Dados para a proje[çc][ãa]o de valores:(.*?)(Valores d[ae]|Intervalo|$)', txt, re.S)
+    if not m:
+        return {}
+    out = {}
+    for n in nomes:
+        mm = re.search(r'\s' + re.escape(n) + r'\s*=\s*(' + NUM + ')', m.group(1))
+        if mm:
+            out[n] = br(mm.group(1))
+    return out
+
+
 def le_estimativas(txt):
     sec = _secao(txt, r'ESTIMATIVAS DE VALORES', None)
     e = {}
@@ -214,8 +227,16 @@ def le_estimativas(txt):
     amp = re.findall(r'Valor M[íi]nimo\s+(?:' + NUM + r'\s+)+(' + NUM + r')%', sec) + \
           re.findall(r'Valor M[áa]ximo\s+(?:' + NUM + r'\s+)+(' + NUM + r')%', sec)
     e['amplitude_lados_pct'] = [br(a) for a in amp] if len(amp) == 2 else None
+    m = re.search(r'Valores d[ae] (\w+) para', sec)
+    if not m:                                   # relatórios sem o bloco final: usa a tabela de estimativas
+        e['oficial'] = colunas[0]
+        e['unitario'] = dict(e.get(colunas[0], {}))
+        e['total'] = {'min': None, 'med': None, 'max': None}
+        e['predicao_total'] = e['predicao_unitario'] = e['arbitrio_unitario'] = {'min': None, 'max': None}
+        e['sem_bloco_valores'] = True
+        return e
+    e['oficial'] = m.group(1).lower()
     bloco = _secao(sec, r'Valores d[ae] \w+ para N[íi]vel de Confian[çc]a', None)
-    m = re.search(r'Valores d[ae] (\w+) para', sec); e['oficial'] = m.group(1).lower() if m else None
 
     def pega(rx, s=bloco):
         m = re.search(rx, s)
@@ -281,6 +302,108 @@ def _casa_coluna(blocos, desc, ja):
     return cands
 
 
+def le_residuos(txt):
+    """Seção 13 (tabela de resíduos): {id: valor observado}. Identifica a coluna da dependente sem depender
+    dos rótulos da seção 4, que em alguns relatórios saem trocados."""
+    try:
+        sec = _secao(txt, r'TABELA DE RES[ÍI]DUOS', r'TABELA DE FUNDAMENTA|GR[ÁA]FICOS')
+    except ErroImportacao:
+        return {}
+    rx = re.compile(r'^\s*(\d+)\s+(' + NUM + r')\s+(' + NUM + r')\s+(' + NUM + r')\s+(' + NUM + r')%')
+    return {int(m.group(1)): br(m.group(2)) for m in map(rx.match, sec.splitlines()) if m}
+
+
+def _colunas(blocos):
+    out = []
+    for bi, b in enumerate(blocos):
+        ncol = {len(v) for _, v in b.values()}
+        if len(ncol) == 1:
+            out += [(bi, ci) for ci in range(ncol.pop())]
+    return out
+
+
+def _vetor(blocos, col, ids):
+    bi, ci = col
+    return np.array([blocos[bi][i][1][ci] for i in ids], dtype=float)
+
+
+def _t_modelo(blocos, dep_col, var_cols, dep_tr, trs, ids):
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import motor_nbr14653 as m
+    with np.errstate(all='ignore'):
+        y = m.TY[TRANSF_Y[dep_tr]][0](_vetor(blocos, dep_col, ids))
+        X = np.column_stack([np.ones(len(ids))] + [m.T[TRANSF_X[t]][0](_vetor(blocos, c, ids)) for c, t in zip(var_cols, trs)])
+    if not (np.isfinite(X).all() and np.isfinite(y).all()):
+        return None
+    try:
+        return m.ols(X, y)['t'][1:]
+    except Exception:
+        return None
+
+
+def atribui_colunas(txt, blocos, dep_nome, dep_tr, variaveis, desc, avisos):
+    """Associa cada variável a uma coluna da seção 17. Dependente: pela tabela de resíduos (ou seção 4).
+    Independentes: pelos rótulos da seção 4, conferidos pelos t da seção 10; se não reproduzirem os t (rótulos
+    trocados no relatório), testa as permutações das colunas candidatas e fica com a que reproduz os t."""
+    import itertools
+    todas = _colunas(blocos)
+    dep_b = None
+    obs = le_residuos(txt)
+    if obs:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import motor_nbr14653 as m
+        ids_o = sorted(obs); alvo = np.array([obs[i] for i in ids_o])
+        g = m.TY[TRANSF_Y[dep_tr]][0]
+        for c in todas:
+            if all(i in blocos[c[0]] for i in ids_o):
+                v = _vetor(blocos, c, ids_o)
+                with np.errstate(all='ignore'):
+                    gv = g(v)
+                if np.allclose(v, alvo, rtol=1e-6, atol=0.006) or \
+                   (np.isfinite(gv).all() and np.allclose(gv, alvo, rtol=5e-3, atol=0)):
+                    dep_b = c; break
+    if dep_b is None and dep_nome in desc:
+        c = _casa_coluna(blocos, desc[dep_nome], set())
+        dep_b = c[0] if len(c) == 1 else None
+    if dep_b is None:
+        raise ErroImportacao('Coluna da variável dependente não identificada (tabela de resíduos e seção 4).')
+    ids = [i for i, (d, _) in blocos[dep_b[0]].items() if not d]
+    nomes = [v[0] for v in variaveis]; trs = [v[1] for v in variaveis]; t_pub = np.array([v[2] for v in variaveis])
+
+    def erro(cs):
+        t = _t_modelo(blocos, dep_b, cs, dep_tr, trs, ids)
+        return math.inf if t is None else float(np.max(np.abs(t - t_pub) / np.maximum(1.0, np.abs(t_pub))))
+    # 1) pelos rótulos da seção 4
+    cand_rot, ja = [], {dep_b}
+    for n in nomes:
+        c = _casa_coluna(blocos, desc[n], ja) if n in desc else []
+        cand_rot.append(c[0] if len(c) == 1 else None)
+        if cand_rot[-1]:
+            ja.add(cand_rot[-1])
+    e_rot = erro(cand_rot) if None not in cand_rot else math.inf
+    if e_rot <= 0.02:
+        return dict(zip([dep_nome] + nomes, [dep_b] + cand_rot))
+    # 2) permutações das colunas candidatas: a que melhor reproduz os t publicados
+    cands = {c for d in desc.values() for c in _casa_coluna(blocos, d, {dep_b})}
+    if len(cands) < len(nomes):
+        cands = set(todas) - {dep_b}
+    melhor, e_melhor = None, math.inf
+    for perm in itertools.islice(itertools.permutations(sorted(cands), len(nomes)), 200000):
+        e = erro(list(perm))
+        if e < e_melhor:
+            melhor, e_melhor = list(perm), e
+    if e_rot <= e_melhor + 0.01:
+        melhor, e_melhor = cand_rot, e_rot
+    if melhor is None or e_melhor > 0.15:
+        raise ErroImportacao(f'Não foi possível associar as variáveis às colunas reproduzindo os t da seção 10 '
+                             f'(menor erro relativo {e_melhor:.3f}).')
+    if melhor is not cand_rot:
+        avisos.append('Seção 4 do relatório com rótulos inconsistentes: colunas identificadas pelos t da seção 10.')
+    if e_melhor > 0.02:
+        avisos.append(f'Os t recalculados diferem dos publicados em até {e_melhor * 100:.1f}% (dados impressos arredondados?).')
+    return dict(zip([dep_nome] + nomes, [dep_b] + melhor))
+
+
 def importa(pdf, pasta):
     """Importa um relatório PDF do SisDEA para `pasta` (amostras.csv, config.json, sisdea_esperado.json)."""
     pdf = Path(pdf)
@@ -299,16 +422,9 @@ def importa_texto(txt, pasta, fonte='relatorio'):
     nomes = [v[0] for v in variaveis]
     classe = le_classificacao(txt, nomes)
     desc = le_descritivas(txt, nomes + [dep_nome])
-    faltam = [n for n in nomes + [dep_nome] if n not in desc]
-    if faltam:
-        raise ErroImportacao(f'Estatísticas descritivas (seção 4) não encontradas para: {faltam}')
     blocos = le_tabela_numerica(txt)
-    cols, ja = {}, set()
-    for n in [dep_nome] + nomes:
-        c = _casa_coluna(blocos, desc[n], ja)
-        if len(c) != 1:
-            raise ErroImportacao(f'Coluna de "{n}" na tabela de dados: {len(c)} candidatas (esperado 1).')
-        cols[n] = c[0]; ja.add(c[0])
+    avisos = []
+    cols = atribui_colunas(txt, blocos, dep_nome, dep_tr, variaveis, desc, avisos)
     ids = sorted(set().union(*[set(b) for b in blocos]))
     slug = {n: re.sub(r'[^a-z0-9]+', '_', unicodedata.normalize('NFKD', _norm(n)).encode('ascii', 'ignore').decode()).strip('_') or f'v{i}'
             for i, n in enumerate([dep_nome] + nomes)}
@@ -324,23 +440,34 @@ def importa_texto(txt, pasta, fonte='relatorio'):
     faltam = [n for n in nomes if n not in av_raw]
     if faltam:
         raise ErroImportacao(f'Dados do avaliando não encontrados para: {faltam}')
-    avisos = []
     av = {}
+    proj = le_projecao(txt, nomes)
     for n in nomes:
         v = av_raw[n][0]
+        if n in proj:
+            if proj[n] != v:
+                avisos.append(f'Avaliando "{n}": usado o valor exato da projeção ({proj[n]}) no lugar do exibido ({v}).')
+            v = proj[n]
         if classe[n] == 'dicotomica':
             vals = set(df.loc[df.habilitado == 1, slug[n]].unique())
             if vals <= {1.0, 2.0}:
                 df[slug[n]] = df[slug[n]] - 1; v -= 1
                 avisos.append(f'Dicotômica "{n}" convertida de 1/2 (SisDEA) para 0/1; o intercepto muda, a estimativa não.')
-        if classe[n] == 'codigo_alocado':
+        if classe[n] == 'codigo_alocado' and n not in proj:
             v = _codigo_exato(v, df.loc[df.habilitado == 1, slug[n]], codigos_listados(txt, n), n, avisos)
         av[slug[n]] = v
     estm = le_estimativas(txt)
     oficial = estm.get(estm['oficial']) or estm.get('moda') or {}
     unitario = _norm(dep_nome).startswith('valor unit')
     if unitario:
-        area = estm['total']['med'] / estm['unitario']['med']
+        if estm['total'].get('med') and estm['unitario'].get('med'):
+            area = estm['total']['med'] / estm['unitario']['med']
+        else:
+            cand = [n for n in nomes if re.match(r'[áa]rea (privativa|constru)', _norm(n))]
+            if not cand:
+                raise ErroImportacao('Relatório sem valor total e sem variável de área para derivar a área do avaliando.')
+            area = av[slug[cand[0]]]
+            avisos.append(f'Relatório sem o bloco de valores totais: área do avaliando tomada de "{cand[0]}" ({area}).')
         av['area_unitario'] = round(area, 4)
     cfg = {
         'titulo': f"SisDEA: {cab['modelo']} ({cab['data_modelo']})",
@@ -408,6 +535,7 @@ def conferir(pasta):
         'max_dif_t_rel_pct': max(abs(dif(r['t_motor'], r['t_sisdea']) or 0) for r in regs),
         'regressores': regs, 'grau_fund_motor': out['fundamentacao']['grau'],
         'alertas_motor': [a['codigo'] for a in out['alertas'] if a['codigo'] != 'DICA_GRAU'],
+        'inconclusivo': any('ambíguo' in a for a in esp['avisos']),
     }
     (pasta / 'conferencia.json').write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding='utf-8')
     return res

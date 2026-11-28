@@ -118,5 +118,9 @@ Lê o PDF do SisDEA Home 1.60 (exige `pdftotext`, pacote poppler-utils) e grava 
 
 Tratamentos: dicotômicas 1/2 do SisDEA → 0/1 (o intercepto muda, a estimativa não); avaliando exibido com 2 casas
 (0,67) → código exato da escala (0,6680) quando não há ambiguidade; área do avaliando = total ÷ unitário publicados;
-colunas da tabela identificadas pelo mínimo/máximo/média da seção 4. Erros de leitura: `ErroImportacao`.
+valores exatos do avaliando lidos de "Dados para a projeção de valores" quando existe; dependente identificada pela
+tabela de resíduos (seção 13, na escala original ou transformada); variáveis pelos rótulos da seção 4 conferidos
+pelos t da seção 10 — como alguns relatórios trazem a seção 4 com rótulos trocados, o importador testa as
+permutações das colunas e fica com a que reproduz os t publicados (com aviso). Erros de leitura: `ErroImportacao`.
+Conferido em 179 relatórios reais: 159 exatos, 11 aproximados (≤ 0,7%), 9 não lidos.
 **Os relatórios têm endereços, informantes e telefones: a pasta de saída é acervo real (fora do git).**
