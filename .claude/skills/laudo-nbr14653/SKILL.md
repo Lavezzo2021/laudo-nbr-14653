@@ -19,8 +19,8 @@ Referência completa: `docs/HANDOFF_LAUDOS_NBR14653.md`. Regras inegociáveis: C
 5. **Config + busca**: `python3 01_Motor/motor_nbr14653.py <config> --busca`; escolher modelo com todos os
    regressores ≤ 10%, sinais coerentes, boa normalidade, VIF < 10. Ver o alerta de micronumerosidade do motor
    (contar as classes de cada dicotômica antes de incluí-la; marcar códigos com `codigo_alocado`) e que dependente e `coluna_area_unitario` usam a mesma área.
-6. **Avaliação**: rodar sem `--busca`, com `--graficos` (Anexo II). Saneamento: no máximo 2 rodadas |z| > 2, justificando e
-   informando o valor com/sem o dado. Item 3: preencher `conferido`/`foto` nas amostras e usar `"item3_identificacao": "auto"`. Ver os alertas de endereço
+6. **Avaliação**: rodar sem `--busca`, com `--graficos` (Anexo II). Saneamento: rodar `--saneamento` (até 2 rodadas, um dado por vez,
+   |z| > 2) e só excluir com justificativa do próprio dado (`motivo_exclusao`), informando o valor com/sem o dado. Item 3: preencher `conferido`/`foto` nas amostras e usar `"item3_identificacao": "auto"`. Ver os alertas de endereço
    completo/fonte (ENDERECO_INCOMPLETO) antes de declarar grau III.
 7. **Graus**: declarar exatamente o que a tabela dá; usar as dicas do motor para dizer o que falta.
 8. **Laudo**: estrutura do handoff §4 (valor em destaque na 1ª linha; diagnóstico de mercado

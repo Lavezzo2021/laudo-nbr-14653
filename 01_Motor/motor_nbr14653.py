@@ -381,10 +381,10 @@ import hashlib, os, re
 from datetime import datetime, timezone
 from pathlib import Path
 
-MOTOR_VERSAO = '1.4.0'
+MOTOR_VERSAO = '1.5.0'
 MOTOR_BASE = 'pacote claude.ai 27/11/2026 (md5 20a560fa5cd0690afb52afcdf76d3e33) = 1.0.0'
 ESQUEMA_RESULTADO = 'laudo-nbr14653/resultado'
-ESQUEMA_RESULTADO_VERSAO = '1.3'   # 1.1: + micronumerosidade; 1.2: + estimativa.lognormal; 1.3: + identificacao_dados, item 3 por evidência
+ESQUEMA_RESULTADO_VERSAO = '1.4'   # 1.1: + micronumerosidade; 1.2: + estimativa.lognormal; 1.3: + identificacao_dados; 1.4: + saneamento (opcional)
 RAIZ_PROJETO = Path(__file__).resolve().parent.parent
 PERFIS = ('caixa', 'reforma_tributaria', 'particular')
 
@@ -791,6 +791,97 @@ def estimativas_lognormal(r, cfg):
             'observacao': 'Mediana = tendência central adotada pelo motor. Moda = valor oficial do SisDEA 1.60.'}
 
 
+# ---------------------------------------------------------------- saneamento assistido
+def _resumo_passo(r, cfg):
+    t = r['total']['central'] if cfg['dependente'].get('unitario', True) else r['unit']['central']
+    ln = estimativas_lognormal(r, cfg)
+    return {'n': int(r['n']), 'valor_total_central': _f(t), 'valor_unitario_central': _f(r['unit']['central']),
+            'valor_total_moda_ln': _f(ln['total']['moda']['central']) if ln else None,
+            'r2': _f(r['fit']['r2']), 'r2_ajustado': _f(r['fit']['r2a']), 'amplitude_pct': _f(r['amplitude_pct']),
+            'pontos': {str(k): int(v) for k, v in r['pontos'].items()}, 'grau_fundamentacao': r['grau_fund'],
+            'grau_precisao': r['grau_prec'], 'outliers_ids': [str(i) for i in r['outliers']]}
+
+
+def saneamento(cfg, df_all, rodadas=2, limite=2.0):
+    """Saneamento ASSISTIDO por resíduo padronizado (regra do projeto: até 2 rodadas, um dado por vez, sempre o de maior
+    |resíduo/DP| acima do limite). Não altera a base nem o config: só simula e mostra, para cada passo, o valor com e
+    sem o dado, R², graus e distância de Cook. A exclusão continua decisão do avaliador, com justificativa técnica."""
+    hab = cfg.get('coluna_habilitado', 'habilitado')
+    base = df_all.copy()
+    r0 = avaliar(cfg, base)
+    passos, atual, r_atual, excluidos = [], base, r0, []
+    for k in range(1, rodadas + 1):
+        z = np.abs(r_atual['z'])
+        if not len(z) or z.max() <= limite:
+            break
+        j = int(np.argmax(z)); dado = r_atual['df'].iloc[j]; did = dado['id']
+        prox = atual.copy()
+        prox.loc[prox['id'] == did, hab] = 0
+        try:
+            validar_amostras(cfg, prox)
+            r_novo = avaliar(cfg, prox)
+        except ErroMotor as e:
+            passos.append({'rodada': k, 'id': str(did), 'interrompido': True, 'motivo': str(e).split('\n')[0]})
+            break
+        antes, depois = _resumo_passo(r_atual, cfg), _resumo_passo(r_novo, cfg)
+        dv = (depois['valor_total_central'] / antes['valor_total_central'] - 1) * 100
+        ordem = ('Sem enquadramento', 'I', 'II', 'III')
+        sobe = ordem.index(depois['grau_fundamentacao']) > ordem.index(antes['grau_fundamentacao']) or \
+               ordem.index(depois['grau_precisao']) > ordem.index(antes['grau_precisao'])
+        passos.append({'rodada': k, 'id': str(did), 'residuo_padronizado': _f(r_atual['z'][j]), 'cook': _f(r_atual['fit']['cook'][j]),
+                       'observado': _f(dado[cfg['dependente']['coluna']]), 'antes': antes, 'depois': depois,
+                       'variacao_valor_pct': _f(dv), 'sobe_grau': bool(sobe)})
+        excluidos.append(str(did)); atual, r_atual = prox, r_novo
+    # influência de cada outlier do modelo original (retirado sozinho)
+    influencia = []
+    for i in r0['outliers']:
+        x = base.copy(); x.loc[x['id'] == i, hab] = 0
+        try:
+            validar_amostras(cfg, x); ri = avaliar(cfg, x)
+        except ErroMotor:
+            continue
+        a, d = _resumo_passo(r0, cfg), _resumo_passo(ri, cfg)
+        j = list(r0['df']['id']).index(i)
+        influencia.append({'id': str(i), 'residuo_padronizado': _f(r0['z'][j]), 'cook': _f(r0['fit']['cook'][j]),
+                           'valor_sem_o_dado': d['valor_total_central'],
+                           'variacao_valor_pct': _f((d['valor_total_central'] / a['valor_total_central'] - 1) * 100),
+                           'grau_sem_o_dado': [d['grau_fundamentacao'], d['grau_precisao']]})
+    avisos = ['Sugestão estatística: excluir só com justificativa técnica do próprio dado (erro de cadastro, imóvel atípico, '
+              'oferta fora de mercado etc.), registrada no laudo com o valor com e sem o dado.']
+    if any(p.get('sobe_grau') for p in passos):
+        avisos.append('Atenção: alguma exclusão sugerida SOBE o grau. Nunca excluir dado só para subir o grau (regra 8): '
+                      'a justificativa tem de ser do dado, não do resultado.')
+    return {'criterio': f'|resíduo padronizado| > {limite:g}; um dado por vez; no máximo {rodadas} rodadas',
+            'original': _resumo_passo(r0, cfg), 'passos': passos, 'excluidos_sugeridos': excluidos,
+            'final': _resumo_passo(r_atual, cfg), 'influencia_outliers_originais': influencia,
+            'restam_outliers': [str(i) for i in r_atual['outliers']], 'avisos': avisos,
+            'aplicado': False}
+
+
+def saneamento_txt(sn):
+    L = [f"\nSANEAMENTO ASSISTIDO ({sn['criterio']}) — só sugestão, nada foi alterado"]
+    o = sn['original']
+    L.append(f"  Original: n={o['n']}  total R$ {fmt(o['valor_total_central'])}  R²={o['r2']:.4f}  "
+             f"graus {o['grau_fundamentacao']}/{o['grau_precisao']}  outliers {o['outliers_ids']}")
+    if not sn['passos']:
+        L.append('  Nenhum dado com resíduo acima do limite: nada a sugerir.')
+    for p in sn['passos']:
+        if p.get('interrompido'):
+            L.append(f"  Rodada {p['rodada']}: retirar o dado {p['id']} inviabiliza o modelo ({p['motivo']})."); continue
+        d = p['depois']
+        L.append(f"  Rodada {p['rodada']}: dado {p['id']} (resíduo/DP {p['residuo_padronizado']:+.2f}, Cook {p['cook']:.3f}) -> "
+                 f"total R$ {fmt(d['valor_total_central'])} ({p['variacao_valor_pct']:+.2f}%)  R²={d['r2']:.4f}  "
+                 f"graus {d['grau_fundamentacao']}/{d['grau_precisao']}" + ('  [SOBE O GRAU]' if p['sobe_grau'] else ''))
+    if sn['influencia_outliers_originais']:
+        L.append('  Retirando cada outlier original sozinho:')
+        for x in sn['influencia_outliers_originais']:
+            L.append(f"    dado {x['id']}: total R$ {fmt(x['valor_sem_o_dado'])} ({x['variacao_valor_pct']:+.2f}%), "
+                     f"graus {x['grau_sem_o_dado'][0]}/{x['grau_sem_o_dado'][1]}")
+    for a in sn['avisos']:
+        L.append('  • ' + a)
+    return '\n'.join(L)
+
+
 # ---------------------------------------------------------------- pendências e perfis
 REQUISITOS_PERFIL = {
     'caixa': [
@@ -1042,7 +1133,7 @@ def resultado_json(r, cfg, meta=None, avisos=None, df_all=None):
 
 
 # ---------------------------------------------------------------- interface Python (para o aplicativo)
-def executar(config, *, config_path=None, amostras=None, raiz=RAIZ_PROJETO, busca_modelos=False):
+def executar(config, *, config_path=None, amostras=None, raiz=RAIZ_PROJETO, busca_modelos=False, sanear=False):
     """Executa a avaliação e devolve o resultado estruturado (dict JSON-serializável, esquema 1.0).
 
     config       : caminho do config.json (str/Path) ou dict já carregado.
@@ -1050,6 +1141,7 @@ def executar(config, *, config_path=None, amostras=None, raiz=RAIZ_PROJETO, busc
     amostras     : DataFrame de amostras já carregado (opcional; dispensa a resolução do caminho).
     raiz         : raiz do projeto para configs que apontam para 03_Amostras/... (padrão: pasta acima de 01_Motor).
     busca_modelos: se True, inclui as 15 melhores combinações de transformações em 'busca'.
+    sanear       : se True, inclui 'saneamento' (sugestão de exclusões por resíduo, sem alterar nada).
     Lança ErroConfiguracao / ErroAmostras (subclasses de ValueError) com mensagens em português."""
     meta = {}
     if isinstance(config, (str, Path)):
@@ -1081,13 +1173,16 @@ def executar(config, *, config_path=None, amostras=None, raiz=RAIZ_PROJETO, busc
         out['busca'] = [{'todos_regressores_ate_10pct': bool(m[0]), 'r2': _f(m[2]), 'transf_dependente': m[3],
                          'transf_variaveis': list(m[4]), 'max_significancia_pct': _f(m[5]), 'pct_residuos_1_96dp': _f(m[6])}
                         for m in busca(cfg, df_all)]
+    if sanear:
+        out['saneamento'] = saneamento(cfg, df_all)
     return out
 
 
 # ---------------------------------------------------------------- linha de comando
-USO = '''Uso: python3 01_Motor/motor_nbr14653.py CONFIG.json [--busca] [--graficos] [--json] [--saida-json ARQ]
+USO = '''Uso: python3 01_Motor/motor_nbr14653.py CONFIG.json [--busca] [--saneamento] [--graficos] [--json] [--saida-json ARQ]
   (sem opções)      relatório em texto, como antes
   --busca           lista as 15 melhores combinações de transformações antes do relatório
+  --saneamento      sugere exclusões por resíduo (|z| > 2, um dado por vez, até 2 rodadas), sem alterar nada
   --graficos        grava aderencia.png e residuos.png na pasta do config
   --json            imprime o resultado em JSON (esquema laudo-nbr14653/resultado 1.0) no lugar do texto
   --saida-json ARQ  grava o JSON em ARQ e mantém o relatório em texto na tela'''
@@ -1098,7 +1193,7 @@ def main(argv=None):
     if not argv or argv[0] in ('-h', '--help'):
         print(USO); return 0 if argv else 2
     cfg_path, opts = argv[0], argv[1:]
-    validas = {'--busca', '--graficos', '--json', '--saida-json'}
+    validas = {'--busca', '--saneamento', '--graficos', '--json', '--saida-json'}
     saida_json = None
     if '--saida-json' in opts:
         i = opts.index('--saida-json')
@@ -1130,6 +1225,8 @@ def main(argv=None):
             out['busca'] = [{'todos_regressores_ate_10pct': bool(m[0]), 'r2': _f(m[2]), 'transf_dependente': m[3],
                              'transf_variaveis': list(m[4]), 'max_significancia_pct': _f(m[5]),
                              'pct_residuos_1_96dp': _f(m[6])} for m in busca(cfg, df_all)]
+        if '--saneamento' in opts:
+            out['saneamento'] = saneamento(cfg, df_all)
         texto = json.dumps(out, ensure_ascii=False, indent=1, allow_nan=False)
         if saida_json:
             Path(saida_json).write_text(texto + '\n', encoding='utf-8')
@@ -1143,6 +1240,8 @@ def main(argv=None):
                                'CAIXA_VALOR_DA_MODA') or (a['codigo'] == 'ENDERECO_INCOMPLETO' and a['nivel'] == 'alerta'):
                 print(f"ALERTA: {a['mensagem']}", file=sys.stderr)
         print(relatorio_txt(r, cfg))
+        if '--saneamento' in opts:
+            print(saneamento_txt(saneamento(cfg, df_all)))
     if '--graficos' in opts:
         p1, p2 = graficos(r, cfg, str(Path(cfg_path).resolve().parent))
         print(f'Gráficos: {p1} {p2}', file=sys.stderr if '--json' in opts else sys.stdout)

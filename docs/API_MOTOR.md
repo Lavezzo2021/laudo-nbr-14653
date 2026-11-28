@@ -1,14 +1,15 @@
-# Motor NBR 14653-2 — interface (versão 1.4.0)
+# Motor NBR 14653-2 — interface (versão 1.5.0)
 
-O motor `01_Motor/motor_nbr14653.py` é a **fonte de cálculo da regressão**. As versões 1.1.0 a 1.4.0 não alteram nenhuma
+O motor `01_Motor/motor_nbr14653.py` é a **fonte de cálculo da regressão**. As versões 1.1.0 a 1.5.0 não alteram nenhuma
 conta da versão 1.0.0 (pacote do claude.ai, md5 `20a560fa…`): acrescentam validação, resolução de caminhos,
-saída JSON, a função `executar()` (1.2.0) a verificação de micronumerosidade, que só gera alerta, (1.3.0) moda/mediana/média para `ln(y)` e (1.4.0) a verificação de endereço completo/fonte e o item 3 por evidência. O relatório em texto e a opção `--busca` produzem saída idêntica à 1.0.0.
+saída JSON, a função `executar()` (1.2.0) a verificação de micronumerosidade, que só gera alerta, (1.3.0) moda/mediana/média para `ln(y)` (1.4.0) a verificação de endereço completo/fonte e o item 3 por evidência e (1.5.0) o saneamento assistido. O relatório em texto e a opção `--busca` produzem saída idêntica à 1.0.0.
 
 ## Linha de comando
 
 ```bash
 python3 01_Motor/motor_nbr14653.py CONFIG.json                       # relatório em texto (como antes)
 python3 01_Motor/motor_nbr14653.py CONFIG.json --busca               # + 15 melhores transformações
+python3 01_Motor/motor_nbr14653.py CONFIG.json --saneamento          # + sugestão de exclusões por resíduo (não altera nada)
 python3 01_Motor/motor_nbr14653.py CONFIG.json --graficos            # + aderencia.png e residuos.png na pasta do config
 python3 01_Motor/motor_nbr14653.py CONFIG.json --json                # JSON no lugar do texto
 python3 01_Motor/motor_nbr14653.py CONFIG.json --saida-json r.json   # texto na tela + JSON em arquivo
@@ -40,10 +41,11 @@ resultado = motor.executar('Laudos/<trabalho>/config.json')           # por cami
 resultado = motor.executar(cfg_dict, config_path='…/config.json')     # dict + base para "amostras"
 resultado = motor.executar(cfg_dict, amostras=dataframe)              # dict + DataFrame já carregado
 resultado = motor.executar(cfg, busca_modelos=True)                   # inclui 'busca' (15 modelos)
+resultado = motor.executar(cfg, sanear=True)                          # inclui 'saneamento' (sugestão, nada é alterado)
 ```
 
 - **Entrada:** config no formato abaixo (caminho ou `dict`); opcionalmente `amostras` (`pandas.DataFrame`) e `raiz`.
-- **Saída:** `dict` JSON-serializável (sem NaN/Infinity), esquema `laudo-nbr14653/resultado` versão `1.3`.
+- **Saída:** `dict` JSON-serializável (sem NaN/Infinity), esquema `laudo-nbr14653/resultado` versão `1.4`.
 - **Erros:** `motor.ErroConfiguracao` e `motor.ErroAmostras` (ambos subclasses de `ValueError`); `str(e)` traz
   todos os problemas e `e.erros` a lista.
 - Funções auxiliares públicas: `carrega_config`, `validar_config`, `resolve_amostras`, `carrega_amostras`,
@@ -77,7 +79,7 @@ NaN/Infinity no JSON são rejeitados. Chaves desconhecidas geram aviso, não err
 domínio da transformação respeitado (`ln`/`√` > 0; inversas ≠ 0), dicotômicas 0/1, ids únicos, n > k+1 e matriz
 do modelo de posto completo. Dados desabilitados não são verificados.
 
-## Resultado JSON (esquema 1.3)
+## Resultado JSON (esquema 1.4)
 
 | Chave | Conteúdo |
 |---|---|
@@ -96,9 +98,10 @@ do modelo de posto completo. Dados desabilitados não são verificados.
 | `alertas[]` | `{codigo, nivel, mensagem}` — dicas para subir de grau, extrapolação, dados fora do domínio etc. |
 | `pendencias_homologacao[]` | `{codigo, mensagem}` — o que precisa de validação antes da emissão (docs/HOMOLOGACAO.md) |
 | `busca[]` | só com `--busca`/`busca_modelos=True` |
+| `saneamento` | só com `--saneamento`/`sanear=True`: critério, `original`, `passos[]` (id, resíduo/DP, Cook, antes/depois com valor, R², pontos e graus, `variacao_valor_pct`, `sobe_grau`), `excluidos_sugeridos`, `final`, `influencia_outliers_originais[]` (cada outlier retirado sozinho), `restam_outliers`, `avisos`, `aplicado: false` |
 
 Histórico do esquema: **1.0** (motor 1.1.0); **1.1** (motor 1.2.0) acrescenta `diagnosticos.micronumerosidade` e
-`fundamentacao.micronumerosidade` (compatível); **1.2** (motor 1.3.0) acrescenta `estimativa.lognormal`; **1.3** (motor 1.4.0) acrescenta `diagnosticos.identificacao_dados` e `fundamentacao.requisitos_grau_iii` (compatíveis). Mudança incompatível ⇒ incrementar o número principal.
+`fundamentacao.micronumerosidade` (compatível); **1.2** (motor 1.3.0) acrescenta `estimativa.lognormal`; **1.3** (motor 1.4.0) acrescenta `diagnosticos.identificacao_dados` e `fundamentacao.requisitos_grau_iii`; **1.4** (motor 1.5.0) acrescenta `saneamento` opcional (compatíveis). Mudança incompatível ⇒ incrementar o número principal.
 
 ## Micronumerosidade (Anexo A)
 
@@ -126,3 +129,12 @@ pelos t da seção 10 — como alguns relatórios trazem a seção 4 com rótulo
 permutações das colunas e fica com a que reproduz os t publicados (com aviso). Erros de leitura: `ErroImportacao`.
 Conferido em 179 relatórios reais: 159 exatos, 11 aproximados (≤ 0,7%), 9 não lidos.
 **Os relatórios têm endereços, informantes e telefones: a pasta de saída é acervo real (fora do git).**
+
+## Saneamento assistido
+
+Regra do projeto: até **2 rodadas**, **um dado por vez**, sempre o de maior |resíduo padronizado| acima de 2.
+O motor **só simula**: não altera a base nem o config (`aplicado: false`). Para cada passo, mostra o valor com e sem o
+dado, R², graus e distância de Cook, e também o efeito de retirar sozinho cada outlier do modelo original. Se uma
+exclusão sugerida subir o grau, o passo é marcado `sobe_grau` e sai o aviso da regra 8 (nunca excluir só para subir o
+grau). Para aplicar, o avaliador marca `habilitado = 0` no dado, registra a justificativa (coluna `motivo_exclusao`) e
+informa no laudo o valor com e sem o dado.
