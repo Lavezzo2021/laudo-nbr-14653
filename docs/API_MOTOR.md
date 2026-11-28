@@ -1,8 +1,8 @@
-# Motor NBR 14653-2 — interface (versão 1.3.0)
+# Motor NBR 14653-2 — interface (versão 1.4.0)
 
-O motor `01_Motor/motor_nbr14653.py` é a **fonte de cálculo da regressão**. As versões 1.1.0 a 1.3.0 não alteram nenhuma
+O motor `01_Motor/motor_nbr14653.py` é a **fonte de cálculo da regressão**. As versões 1.1.0 a 1.4.0 não alteram nenhuma
 conta da versão 1.0.0 (pacote do claude.ai, md5 `20a560fa…`): acrescentam validação, resolução de caminhos,
-saída JSON, a função `executar()` (1.2.0) a verificação de micronumerosidade, que só gera alerta, e (1.3.0) moda/mediana/média para `ln(y)`. O relatório em texto e a opção `--busca` produzem saída idêntica à 1.0.0.
+saída JSON, a função `executar()` (1.2.0) a verificação de micronumerosidade, que só gera alerta, (1.3.0) moda/mediana/média para `ln(y)` e (1.4.0) a verificação de endereço completo/fonte e o item 3 por evidência. O relatório em texto e a opção `--busca` produzem saída idêntica à 1.0.0.
 
 ## Linha de comando
 
@@ -43,7 +43,7 @@ resultado = motor.executar(cfg, busca_modelos=True)                   # inclui '
 ```
 
 - **Entrada:** config no formato abaixo (caminho ou `dict`); opcionalmente `amostras` (`pandas.DataFrame`) e `raiz`.
-- **Saída:** `dict` JSON-serializável (sem NaN/Infinity), esquema `laudo-nbr14653/resultado` versão `1.2`.
+- **Saída:** `dict` JSON-serializável (sem NaN/Infinity), esquema `laudo-nbr14653/resultado` versão `1.3`.
 - **Erros:** `motor.ErroConfiguracao` e `motor.ErroAmostras` (ambos subclasses de `ValueError`); `str(e)` traz
   todos os problemas e `e.erros` a lista.
 - Funções auxiliares públicas: `carrega_config`, `validar_config`, `resolve_amostras`, `carrega_amostras`,
@@ -66,7 +66,9 @@ resultado = motor.executar(cfg, busca_modelos=True)                   # inclui '
 | `variaveis[].codigo_alocado` | não | booleano; variável em escala 1, 2, 3… (valores inteiros); não pode ser dicotômica. Ativa a micronumerosidade por código e o alerta de código fora da amostra (A.6) |
 | `variaveis[].sinal_esperado` | não | `"+"` ou `"-"` |
 | `avaliando` | sim | valor numérico finito para cada coluna; dentro do domínio da transformação |
-| `item1_caracterizacao`, `item3_identificacao` | não (3 e 2) | 1, 2 ou 3 — **definidos pelo avaliador, não verificados** |
+| `item1_caracterizacao` | não (3) | 1, 2 ou 3 — **definido pelo avaliador, não verificado** |
+| `item3_identificacao` | não (2) | 1, 2, 3 (fixo, histórico) ou `"auto"`: 3 se todos os dados usados têm `conferido` = 1 (e `foto` = 1, se existir), senão 2 |
+| `colunas_identificacao` | não | `{endereco, numero, fonte, conferido, foto}` → nomes de coluna (`fonte` pode ser lista). Sem isso, reconhece `endereco`/`rua`, `numero`/`num`, `link`/`url`/`href`/`informante`/`adv`/`telefone`, `conferido`, `foto` |
 | `perfil` | não | `caixa`, `reforma_tributaria` ou `particular` (lista requisitos a conferir) |
 
 NaN/Infinity no JSON são rejeitados. Chaves desconhecidas geram aviso, não erro.
@@ -75,7 +77,7 @@ NaN/Infinity no JSON são rejeitados. Chaves desconhecidas geram aviso, não err
 domínio da transformação respeitado (`ln`/`√` > 0; inversas ≠ 0), dicotômicas 0/1, ids únicos, n > k+1 e matriz
 do modelo de posto completo. Dados desabilitados não são verificados.
 
-## Resultado JSON (esquema 1.2)
+## Resultado JSON (esquema 1.3)
 
 | Chave | Conteúdo |
 |---|---|
@@ -84,19 +86,19 @@ do modelo de posto completo. Dados desabilitados não são verificados.
 | `amostra` | `n_total`, `n_efetiva`, `k`, ids utilizados e desabilitados |
 | `modelo` | dependente e variáveis com transformação, equação transformada, graus de liberdade |
 | `coeficientes[]` | b, erro-padrão, t, significância (%), VIF, elasticidade no avaliando (%) |
-| `diagnosticos` | R, R², R² ajustado, F e significância, erro-padrão, normalidade (±1/±1,64/±1,96 e KS), outliers, sinais, extrapolação, `micronumerosidade` (Anexo A: n mínimo geral, limite por característica, contagem e `atende` por classe), `classes_dicotomicas` (legado 1.0), `por_dado` (observado, estimado, resíduo padronizado, alavancagem, Cook) |
+| `diagnosticos` | R, R², R² ajustado, F e significância, erro-padrão, normalidade (±1/±1,64/±1,96 e KS), outliers, sinais, extrapolação, `micronumerosidade` (Anexo A: n mínimo geral, limite por característica, contagem e `atende` por classe), `identificacao_dados` (9.2.1.1: colunas usadas, ids sem endereço/número/fonte, `atende_grau_iii`), `classes_dicotomicas` (legado 1.0), `por_dado` (observado, estimado, resíduo padronizado, alavancagem, Cook) |
 | `estimativa` | definição adotada, área, valor unitário e total centrais; `lognormal` (só `ln(y)`): `s2`, fatores e, para unitário e total, `moda` (central, IC 80%, predição — **critério do SisDEA**), `mediana` (= central do motor) e `media` |
 | `intervalo_confianca_80` | mín./máx. unitário e total, amplitude total/inferior/superior (%) — base do grau de precisão |
 | `intervalo_predicao_80` | campo próprio, informativo; não entra no enquadramento |
 | `campo_arbitrio` | ±15% (unitário e total) |
-| `fundamentacao` | pontos dos itens 1–6 com `origem` (`calculado`/`configuracao`) e `homologado`; total e grau; `micronumerosidade{atende, considerada_no_grau: false}` |
+| `fundamentacao` | pontos dos itens 1–6 com `origem` (`calculado`/`configuracao`) e `homologado`; total e grau; `micronumerosidade{atende, considerada_no_grau: false}`; `requisitos_grau_iii{endereco_e_fonte, item3_evidencia, considerados_no_grau: false}`; item 3 com `origem` `configuracao`/`evidencia`/`auto_sem_evidencia` |
 | `precisao` | amplitude e grau (Tabela 5) |
 | `alertas[]` | `{codigo, nivel, mensagem}` — dicas para subir de grau, extrapolação, dados fora do domínio etc. |
 | `pendencias_homologacao[]` | `{codigo, mensagem}` — o que precisa de validação antes da emissão (docs/HOMOLOGACAO.md) |
 | `busca[]` | só com `--busca`/`busca_modelos=True` |
 
 Histórico do esquema: **1.0** (motor 1.1.0); **1.1** (motor 1.2.0) acrescenta `diagnosticos.micronumerosidade` e
-`fundamentacao.micronumerosidade` (compatível); **1.2** (motor 1.3.0) acrescenta `estimativa.lognormal` (compatível). Mudança incompatível ⇒ incrementar o número principal.
+`fundamentacao.micronumerosidade` (compatível); **1.2** (motor 1.3.0) acrescenta `estimativa.lognormal`; **1.3** (motor 1.4.0) acrescenta `diagnosticos.identificacao_dados` e `fundamentacao.requisitos_grau_iii` (compatíveis). Mudança incompatível ⇒ incrementar o número principal.
 
 ## Micronumerosidade (Anexo A)
 

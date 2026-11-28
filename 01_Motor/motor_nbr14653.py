@@ -377,14 +377,14 @@ def graficos(r, cfg, pasta='.'):
 # =====================================================================================================
 # A partir daqui: camada de integração (versão 1.1.0). Não altera o cálculo nem o enquadramento acima.
 # =====================================================================================================
-import hashlib, os
+import hashlib, os, re
 from datetime import datetime, timezone
 from pathlib import Path
 
-MOTOR_VERSAO = '1.3.0'
+MOTOR_VERSAO = '1.4.0'
 MOTOR_BASE = 'pacote claude.ai 27/11/2026 (md5 20a560fa5cd0690afb52afcdf76d3e33) = 1.0.0'
 ESQUEMA_RESULTADO = 'laudo-nbr14653/resultado'
-ESQUEMA_RESULTADO_VERSAO = '1.2'   # 1.1: + micronumerosidade; 1.2: + estimativa.lognormal (moda/mediana/média em ln(y))
+ESQUEMA_RESULTADO_VERSAO = '1.3'   # 1.1: + micronumerosidade; 1.2: + estimativa.lognormal; 1.3: + identificacao_dados, item 3 por evidência
 RAIZ_PROJETO = Path(__file__).resolve().parent.parent
 PERFIS = ('caixa', 'reforma_tributaria', 'particular')
 
@@ -441,7 +441,7 @@ def validar_config(cfg):
     if not isinstance(cfg, dict):
         raise ErroConfiguracao('A configuração deve ser um objeto JSON.')
     conhecidas = {'titulo', 'amostras', 'coluna_habilitado', 'dependente', 'coluna_area_unitario', 'variaveis',
-                  'avaliando', 'item1_caracterizacao', 'item3_identificacao', 'perfil'}
+                  'avaliando', 'item1_caracterizacao', 'item3_identificacao', 'perfil', 'colunas_identificacao'}
     for k in sorted(set(cfg) - conhecidas):
         avisos.append(f'Chave desconhecida ignorada na configuração: "{k}".')
 
@@ -452,9 +452,16 @@ def validar_config(cfg):
     for k in ('coluna_habilitado', 'coluna_area_unitario'):
         if k in cfg and (not isinstance(cfg[k], str) or not cfg[k]):
             E.append(f'"{k}" deve ser o nome (texto) de uma coluna.')
-    for k in ('item1_caracterizacao', 'item3_identificacao'):
-        if k in cfg and (isinstance(cfg[k], bool) or cfg[k] not in (1, 2, 3)):
-            E.append(f'"{k}" deve ser 1, 2 ou 3 (pontos da Tabela 1).')
+    if 'item1_caracterizacao' in cfg and (isinstance(cfg['item1_caracterizacao'], bool) or cfg['item1_caracterizacao'] not in (1, 2, 3)):
+        E.append('"item1_caracterizacao" deve ser 1, 2 ou 3 (pontos da Tabela 1).')
+    if 'item3_identificacao' in cfg and cfg['item3_identificacao'] != 'auto' and \
+       (isinstance(cfg['item3_identificacao'], bool) or cfg['item3_identificacao'] not in (1, 2, 3)):
+        E.append('"item3_identificacao" deve ser 1, 2, 3 ou "auto" (pela evidência das colunas conferido/foto).')
+    ci = cfg.get('colunas_identificacao', {})
+    if not isinstance(ci, dict) or any(k not in ('endereco', 'numero', 'fonte', 'conferido', 'foto') for k in ci) or \
+       any(not (isinstance(v, str) or (isinstance(v, list) and all(isinstance(x, str) for x in v))) for v in ci.values()):
+        E.append('"colunas_identificacao" deve ser um objeto com chaves endereco, numero, fonte, conferido, foto '
+                 '(nomes de coluna; "fonte" pode ser lista).')
     if 'perfil' in cfg and cfg['perfil'] not in PERFIS:
         E.append(f'"perfil" deve ser um de {", ".join(PERFIS)}.')
 
@@ -676,6 +683,92 @@ def _num(v):
     return int(v) if v.is_integer() else v
 
 
+# ---------------------------------------------------------------- identificação dos dados (9.2.1.1 e item 3)
+COLS_ENDERECO = ('endereco', 'endereço', 'rua', 'logradouro')
+COLS_NUMERO = ('numero', 'número', 'num', 'nº', 'n°')
+COLS_FONTE = ('link', 'url', 'href', 'fonte', 'informante', 'adv', 'anunciante', 'imobiliaria', 'telefone')
+
+
+def _vazio(v):
+    return v is None or (isinstance(v, float) and math.isnan(v)) or str(v).strip().lower() in ('', 'nan', 'none', '-', 's/n', 'sn')
+
+
+def _numero_valido(v):
+    """Número de imóvel: 1 a 6 dígitos (opcional letra), diferente de zero. '(altura 300)' não vale."""
+    if _vazio(v):
+        return False
+    t = str(v).strip().rstrip(',;.').strip()
+    if re.fullmatch(r'\d+\.0', t):
+        t = t[:-2]
+    m = re.fullmatch(r'(\d{1,6})\s*[A-Za-z]?', t)
+    return bool(m) and int(m.group(1)) > 0
+
+
+def _numero_no_endereco(end):
+    if _vazio(end) or 'altura' in str(end).lower():
+        return None
+    # só após vírgula ou "nº": evita tomar como número o de ruas como "Rua 7" ou "Av. 10 de Maio"
+    m = re.search(r'(?:,|\bn\s*[º°o.])\s*(\d{1,6}[A-Za-z]?)\s*$', str(end).strip(), re.I)
+    return m.group(1) if m else None
+
+
+def identificacao_dados(cfg, usados):
+    """Grau III (9.2.1.1) exige endereço completo (rua e número) e fonte de todos os dados usados. Verifica nas
+    colunas declaradas em "colunas_identificacao" ou reconhecidas pelo nome. Não altera o enquadramento."""
+    ci = cfg.get('colunas_identificacao', {})
+    low = {c.lower(): c for c in usados.columns}
+    def acha(chave, padrao):
+        if chave in ci:
+            v = ci[chave]
+            return [x for x in (v if isinstance(v, list) else [v]) if x in usados.columns]
+        return [low[c] for c in padrao if c in low]
+    c_end, c_num, c_fon = acha('endereco', COLS_ENDERECO)[:1], acha('numero', COLS_NUMERO)[:1], acha('fonte', COLS_FONTE)
+    if not c_end:
+        return {'verificavel': False, 'motivo': 'sem coluna de endereço nas amostras', 'atende_grau_iii': None}
+    sem_end, sem_num, sem_fon = [], [], []
+    for _, x in usados.iterrows():
+        i = str(x['id'])
+        if _vazio(x[c_end[0]]):
+            sem_end.append(i); continue
+        num = x[c_num[0]] if c_num else _numero_no_endereco(x[c_end[0]])
+        if c_num and not _numero_valido(num) and _numero_no_endereco(x[c_end[0]]):
+            num = _numero_no_endereco(x[c_end[0]])
+        if not _numero_valido(num) or 'altura' in str(x[c_end[0]]).lower():
+            sem_num.append(i)
+        if c_fon and all(_vazio(x[c]) for c in c_fon):
+            sem_fon.append(i)
+    return {'verificavel': True, 'referencia': 'NBR 14653-2:2011, 9.2.1.1 (grau III)',
+            'colunas': {'endereco': c_end[0], 'numero': c_num[0] if c_num else '(no endereço)', 'fonte': c_fon},
+            'fonte_verificada': bool(c_fon), 'n': int(len(usados)), 'sem_endereco': sem_end, 'sem_numero': sem_num,
+            'sem_fonte': sem_fon if c_fon else None,
+            'atende_grau_iii': not sem_end and not sem_num and bool(c_fon) and not sem_fon,
+            'efeito_no_enquadramento': 'não aplicado: o motor alerta, mas não altera pontos nem graus'}
+
+
+def item3_evidencia(cfg, usados):
+    """Item 3 pela evidência: 3 só se TODOS os dados usados têm conferido = 1 (e foto = 1, se houver a coluna);
+    senão 2. None quando não há coluna de conferência."""
+    ci = cfg.get('colunas_identificacao', {})
+    c_conf = ci.get('conferido', 'conferido'); c_foto = ci.get('foto', 'foto')
+    if c_conf not in usados.columns:
+        return None
+    sim = lambda v: str(v).strip().upper() in ('1', '1.0', 'TRUE', 'SIM', 'VERDADEIRO')
+    ok = usados[c_conf].map(sim)
+    if c_foto in usados.columns:
+        ok &= usados[c_foto].map(sim)
+    return 3 if bool(ok.all()) else 2
+
+
+def prepara_config(cfg, df_all):
+    """Resolve "item3_identificacao": "auto" pela evidência. Devolve (cfg pronto para avaliar, origem do item 3)."""
+    if cfg.get('item3_identificacao') != 'auto':
+        return cfg, 'configuracao'
+    hab = cfg.get('coluna_habilitado', 'habilitado')
+    usados = df_all[pd.to_numeric(df_all[hab], errors='coerce') == 1]
+    ev = item3_evidencia(cfg, usados)
+    return dict(cfg, item3_identificacao=ev if ev is not None else 2), ('evidencia' if ev is not None else 'auto_sem_evidencia')
+
+
 # ---------------------------------------------------------------- estimativas na escala original para ln(y)
 def estimativas_lognormal(r, cfg):
     """Com dependente ln(y), y é lognormal: mediana = exp(ẑ) (= tendência central do motor), moda = exp(ẑ − s²),
@@ -730,17 +823,21 @@ def _alertas_e_pendencias(r, cfg, df_all):
             al.append(dict(codigo='VIF_INFINITO', nivel='aviso', mensagem=f"VIF infinito em {c['variavel']} (colinearidade exata)."))
     pend.append(dict(codigo='ITEM1_DA_CONFIGURACAO', mensagem=f"Item 1 (caracterização do avaliando) = {r['pontos'][1]} veio da "
                      'configuração e não foi verificado pelo motor; exige justificativa do avaliador.'))
-    msg3 = f"Item 3 (identificação dos dados) = {r['pontos'][3]} veio da configuração."
-    hab = cfg.get('coluna_habilitado', 'habilitado')
-    if 'conferido' in df_all.columns:
-        d = df_all[pd.to_numeric(df_all[hab], errors='coerce') == 1]
-        auto = 3 if pd.to_numeric(d['conferido'], errors='coerce').fillna(0).eq(1).all() else 2
-        msg3 += f' Pela coluna "conferido", o item 3 seria {auto}.'
-        if r['pontos'][3] > auto:
-            al.append(dict(codigo='ITEM3_ACIMA_DA_EVIDENCIA', nivel='alerta', mensagem=msg3))
+    origem3 = cfg.get('_origem_item3', 'configuracao')
+    ev3 = item3_evidencia(cfg, r['df'])
+    if origem3 == 'evidencia':
+        pend.append(dict(codigo='ITEM3_POR_EVIDENCIA', mensagem=f"Item 3 = {r['pontos'][3]} calculado pelas colunas de conferência "
+                         '(conferido/foto) declaradas pelo avaliador; manter as fotos e a vistoria documentadas no Anexo I.'))
     else:
-        msg3 += ' Sem coluna "conferido": grau III exige foto e vistoria no local de todos os dados usados.'
-    pend.append(dict(codigo='ITEM3_DA_CONFIGURACAO', mensagem=msg3))
+        msg3 = (f"Item 3 (identificação dos dados) = {r['pontos'][3]} veio da configuração." if origem3 == 'configuracao' else
+                'Item 3 "auto" sem coluna de conferência nas amostras: adotado 2.')
+        if ev3 is not None:
+            msg3 += f' Pela evidência (conferido/foto), o item 3 seria {ev3}.'
+            if r['pontos'][3] > ev3:
+                al.append(dict(codigo='ITEM3_ACIMA_DA_EVIDENCIA', nivel='alerta', mensagem=msg3))
+        else:
+            msg3 += ' Sem coluna "conferido": grau III exige foto e vistoria no local de todos os dados usados.'
+        pend.append(dict(codigo='ITEM3_DA_CONFIGURACAO', mensagem=msg3))
     mic = micronumerosidade(cfg, r['df'])
     if not mic['atende']:
         falhas = [f"{x['variavel']} = {c['valor']}: {c['n']} dado(s)" for x in mic['variaveis'] for c in x['classes'] if not c['atende']]
@@ -763,8 +860,23 @@ def _alertas_e_pendencias(r, cfg, df_all):
             if float(cfg['avaliando'][v['coluna']]) not in obs:
                 al.append(dict(codigo='CODIGO_FORA_DA_AMOSTRA', nivel='alerta', mensagem=f"Código do avaliando em {v['nome']} "
                                f"({cfg['avaliando'][v['coluna']]}) não ocorre nos dados usados: extrapolação de código é vedada (A.6)."))
-    pend.append(dict(codigo='ENDERECO_COMPLETO_NAO_VERIFICADO', mensagem='Grau III exige rua, número e fonte de todos os dados '
-                     'usados (9.2.1.1); o motor não verifica.'))
+    idd = identificacao_dados(cfg, r['df'])
+    if not idd['verificavel']:
+        pend.append(dict(codigo='ENDERECO_COMPLETO_NAO_VERIFICADO', mensagem='Grau III exige rua, número e fonte de todos os dados '
+                         f"usados (9.2.1.1); não verificado ({idd['motivo']}). Declare as colunas em \"colunas_identificacao\"."))
+    elif not idd['atende_grau_iii']:
+        partes = []
+        if idd['sem_endereco']: partes.append(f"{len(idd['sem_endereco'])} sem endereço (ids {idd['sem_endereco'][:10]})")
+        if idd['sem_numero']: partes.append(f"{len(idd['sem_numero'])} sem número válido (ids {idd['sem_numero'][:10]})")
+        if idd['sem_fonte']: partes.append(f"{len(idd['sem_fonte'])} sem fonte (ids {idd['sem_fonte'][:10]})")
+        if not idd['fonte_verificada']: partes.append('fonte não verificada (sem coluna de link/informante)')
+        msg = f"Endereço completo e fonte (9.2.1.1) — de {idd['n']} dados usados: " + '; '.join(partes) + '.'
+        if r['grau_fund'] == 'III':
+            al.append(dict(codigo='ENDERECO_INCOMPLETO', nivel='alerta', mensagem=msg + ' Grau III exige endereço completo e '
+                           'fonte de TODOS os dados usados; completar ou retirar os dados (documentando). O enquadramento informado '
+                           'NÃO considera esta exigência.'))
+        else:
+            al.append(dict(codigo='ENDERECO_INCOMPLETO', nivel='aviso', mensagem=msg + ' (impede o grau III).'))
     pend.append(dict(codigo='AMOSTRA_HOMOGENEA_NAO_APLICADA', mensagem='Regra da amostra homogênea (9.2.1.6.1) não implementada.'))
     pend.append(dict(codigo='KS_NAO_LILLIEFORS', mensagem='Teste KS com média e DP estimados (p-valor otimista); não é Lilliefors.'))
     pend.append(dict(codigo='ARREDONDAMENTO_NAO_APLICADO', mensagem='Arredondamento (até 1%, Parte 1 — a conferir) não é aplicado; '
@@ -885,6 +997,7 @@ def resultado_json(r, cfg, meta=None, avisos=None, df_all=None):
             'classes_dicotomicas': {'contagens': classes, 'homologado': False,
                                     'observacao': 'Mantido por compatibilidade (esquema 1.0); use diagnosticos.micronumerosidade.'},
             'micronumerosidade': micronumerosidade(cfg, df),
+            'identificacao_dados': identificacao_dados(cfg, df),
             'por_dado': [{'id': str(df['id'].iat[i]), 'observado': _f(obs[i]), 'estimado': _f(est[i]),
                           'residuo_padronizado': _f(r['z'][i]), 'alavancagem': _f(f['h'][i]), 'cook': _f(f['cook'][i])}
                          for i in range(len(df))],
@@ -912,8 +1025,12 @@ def resultado_json(r, cfg, meta=None, avisos=None, df_all=None):
         'fundamentacao': {
             'referencia': 'NBR 14653-2:2011, Tabelas 1 e 2',
             'itens': {str(i): {'pontos': int(r['pontos'][i]),
-                               'origem': 'configuracao' if i in (1, 3) else 'calculado',
-                               'homologado': i not in (1, 3)} for i in range(1, 7)},
+                               'origem': ('configuracao' if i == 1 else cfg.get('_origem_item3', 'configuracao') if i == 3
+                                          else 'calculado'),
+                               'homologado': i not in (1, 3) or (i == 3 and cfg.get('_origem_item3') == 'evidencia')}
+                      for i in range(1, 7)},
+            'requisitos_grau_iii': {'endereco_e_fonte': identificacao_dados(cfg, df)['atende_grau_iii'],
+                                    'item3_evidencia': item3_evidencia(cfg, df), 'considerados_no_grau': False},
             'pontos_total': int(r['pontos_total']), 'grau': r['grau_fund'],
             'micronumerosidade': {'atende': micronumerosidade(cfg, df)['atende'],
                                   'considerada_no_grau': False},
@@ -956,6 +1073,8 @@ def executar(config, *, config_path=None, amostras=None, raiz=RAIZ_PROJETO, busc
         df_all = amostras
         meta.update(amostras_resolucao='dataframe')
     validar_amostras(cfg, df_all)
+    cfg, origem3 = prepara_config(cfg, df_all)
+    cfg = dict(cfg, _origem_item3=origem3)
     r = avaliar(cfg, df_all)
     out = resultado_json(r, cfg, meta, avisos, df_all)
     if busca_modelos:
@@ -1000,6 +1119,8 @@ def main(argv=None):
         if '--busca' in opts and '--json' not in opts:
             for m in busca(cfg, df_all):
                 print(f"{'OK ' if m[0] else '   '}R²={m[2]:.4f} y:{m[3]:<6} {m[4]} maxsig={m[5]:.2f}% norm95={m[6]:.0f}%")
+        cfg, origem3 = prepara_config(cfg, df_all)
+        cfg = dict(cfg, _origem_item3=origem3)
         r = avaliar(cfg, df_all)
     except ErroMotor as e:
         print(f'Erro: {e}', file=sys.stderr); return 1
@@ -1019,7 +1140,7 @@ def main(argv=None):
             print(f'Aviso: {a}', file=sys.stderr)
         for a in _alertas_e_pendencias(r, cfg, df_all)[0]:
             if a['codigo'] in ('MICRONUMEROSIDADE_NAO_ATENDIDA', 'CODIGO_FORA_DA_AMOSTRA', 'EXTRAPOLACAO_DICOTOMICA',
-                               'CAIXA_VALOR_DA_MODA'):
+                               'CAIXA_VALOR_DA_MODA') or (a['codigo'] == 'ENDERECO_INCOMPLETO' and a['nivel'] == 'alerta'):
                 print(f"ALERTA: {a['mensagem']}", file=sys.stderr)
         print(relatorio_txt(r, cfg))
     if '--graficos' in opts:

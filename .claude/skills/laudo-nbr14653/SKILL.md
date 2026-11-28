@@ -20,7 +20,8 @@ Referência completa: `docs/HANDOFF_LAUDOS_NBR14653.md`. Regras inegociáveis: C
    regressores ≤ 10%, sinais coerentes, boa normalidade, VIF < 10. Ver o alerta de micronumerosidade do motor
    (contar as classes de cada dicotômica antes de incluí-la; marcar códigos com `codigo_alocado`) e que dependente e `coluna_area_unitario` usam a mesma área.
 6. **Avaliação**: rodar sem `--busca`, com `--graficos` (Anexo II). Saneamento: no máximo 2 rodadas |z| > 2, justificando e
-   informando o valor com/sem o dado. Item 3 = II salvo vistoria com foto de todas as amostras.
+   informando o valor com/sem o dado. Item 3: preencher `conferido`/`foto` nas amostras e usar `"item3_identificacao": "auto"`. Ver os alertas de endereço
+   completo/fonte (ENDERECO_INCOMPLETO) antes de declarar grau III.
 7. **Graus**: declarar exatamente o que a tabela dá; usar as dicas do motor para dizer o que falta.
 8. **Laudo**: estrutura do handoff §4 (valor em destaque na 1ª linha; diagnóstico de mercado
    específico; equação também na forma não transformada; gráficos observado × estimado e resíduos;

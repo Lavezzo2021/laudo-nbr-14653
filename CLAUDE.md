@@ -21,7 +21,7 @@ claude.ai) e `docs/CRITERIOS_NBR14653-2_VERIFICADOS.md` (critérios conferidos).
 8. Nunca excluir dado só para subir o grau. O grau declarado é o que a tabela dá.
 
 ## Estrutura
-- `01_Motor/motor_nbr14653.py` — **fonte de cálculo da regressão** (versão 1.3.0 = cálculo idêntico à 1.0.0 do
+- `01_Motor/motor_nbr14653.py` — **fonte de cálculo da regressão** (versão 1.4.0 = cálculo idêntico à 1.0.0 do
   pacote, md5 20a560fa…, + validação, resolução de caminhos, JSON versionado e `executar()`).
 - `01_Motor/importa_sisdea.py` — importa relatório PDF do SisDEA (amostras, config, resultados) e confere com o motor.
 - `01_Motor/le_planilha_caixa.py` — leitor da planilha Caixa (não validado; ver HOMOLOGACAO.md).
@@ -51,7 +51,8 @@ python3 -m pytest -q tests/
   Tabela 2: III 16 pts (2,4,5,6 em III; 1,3 ≥ II); II 10 pts (2,4,5,6 ≥ II); I 6 pts.
 - Grau III exige ainda: laudo completo, sinais e elasticidades analisados, **endereço completo (rua e nº)**
   e fonte de todos os dados, valor final = tendência central.
-- Item 3 = III só se **todas** as amostras usadas tiverem foto e conferência no local; senão II.
+- Item 3 = III só se **todas** as amostras usadas tiverem foto e conferência no local; senão II. Use colunas
+  `conferido`/`foto` nas amostras e `"item3_identificacao": "auto"`. Endereço (rua + nº) e fonte: o motor confere.
 - Precisão (Tabela 5): amplitude IC 80% ≤ 30 / 40 / 50%.
 - Micronumerosidade (Anexo A): n ≥ 3(k+1); cada classe de dicotômica/código ni ≥ 3 (n ≤ 30),
   ≥ 10% n (30 < n ≤ 100), ≥ 10 (n > 100). Verificada pelo motor (1.2.0): alerta, **não** muda o grau.
@@ -73,7 +74,7 @@ Feito na 1.1.0: `main` no fim; caminhos (pasta do config > raiz; erro em ausênc
 (`--json`, `--saida-json`); validação do config e das amostras; `executar()`; testes (sintéticos + 6 casos reais).
 Feito na 1.2.0: micronumerosidade (alerta, sem mudar o grau) e `codigo_alocado`.
 Feito na 1.3.0: moda/mediana/média em `ln(y)`; importador de relatórios SisDEA (179 reais: 159 exatos, 11 ≤ 0,7%, 9 não lidos).
+Feito na 1.4.0: endereço completo/fonte (9.2.1.1) e item 3 por evidência (`"item3_identificacao": "auto"`), só alertas.
 Pendente: definir a estimativa de `ln(y)` fora da Caixa (Carneiro Leão: moda −7,34%; ver HOMOLOGACAO.md).
-Próximos: regra da amostra homogênea; endereço completo; item 3 automático;
-saneamento assistido; arredondamento, extenso e equação não transformada; módulos fatores e evolutivo;
+Próximos: regra da amostra homogênea; saneamento assistido; arredondamento, extenso e equação não transformada; módulos fatores e evolutivo;
 gerador de laudo; exportação SisDEA. Parte 3 só após conferir a norma. Decisões pendentes: docs/HOMOLOGACAO.md.

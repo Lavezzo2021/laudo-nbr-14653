@@ -83,3 +83,11 @@ def test_micronumerosidade_acervo(m, nome):
     b, out = _roda(m, nome)
     assert out['diagnosticos']['micronumerosidade']['atende'] is h['micronumerosidade_atende']
     assert out['fundamentacao']['grau'] == b['grau_fund']
+
+
+@pytest.mark.parametrize('nome', [n for n, h in _hand().items() if 'endereco_atende' in h])
+def test_endereco_completo_acervo(m, nome):
+    """9.2.1.1: endereço completo e fonte nos casos reais; o enquadramento histórico não muda."""
+    b, out = _roda(m, nome)
+    assert out['diagnosticos']['identificacao_dados']['atende_grau_iii'] is _hand()[nome]['endereco_atende']
+    assert out['fundamentacao']['grau'] == b['grau_fund']

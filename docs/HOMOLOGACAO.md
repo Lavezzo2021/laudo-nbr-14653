@@ -8,7 +8,7 @@ homologados e aparecem em `pendencias_homologacao` no JSON. Cada um exige decis�
 | Código | O que falta | Onde |
 |---|---|---|
 | `ITEM1_DA_CONFIGURACAO` | Item 1 (caracterização do avaliando) vem do config, padrão 3; o motor não verifica | `item1_caracterizacao` |
-| `ITEM3_DA_CONFIGURACAO` | Item 3 (identificação dos dados) vem do config, padrão 2. Grau III exige foto e vistoria no local de **todos** os dados usados. Se houver coluna `conferido`, o motor compara e alerta (`ITEM3_ACIMA_DA_EVIDENCIA`), mas **não altera** a pontuação | `item3_identificacao`, `item3_automatico()` |
+| `ITEM3_DA_CONFIGURACAO` / `ITEM3_POR_EVIDENCIA` | Item 3 pode vir da configuração (1, 2, 3 — enquadramento histórico) ou de `"item3_identificacao": "auto"` (1.4.0): **3 só se todos os dados usados têm `conferido` = 1** (e `foto` = 1, se a coluna existir), senão 2. A coluna é declaração do avaliador: manter fotos e vistoria no Anexo I. Com valor fixo, o motor compara com a evidência e alerta (`ITEM3_ACIMA_DA_EVIDENCIA`) sem alterar a pontuação | `item3_evidencia()` |
 | `MICRONUMEROSIDADE_EFEITO_NO_GRAU` | **Verificação implementada na 1.2.0** (Anexo A: ni ≥ 3 / 10% de n / 10; n ≥ 3(k+1)). Quando não atende, o motor alerta, mas **não altera** pontos nem graus. Falta confirmar na norma o efeito exato no enquadramento | `micronumerosidade()` |
 | `CODIGOS_ALOCADOS_NAO_DECLARADOS` | Códigos alocados só são verificados se marcados com `"codigo_alocado": true` no config; o motor não os reconhece sozinho. Revisar os configs do acervo | config |
 | Importador de relatórios SisDEA | `importa_sisdea.py` (PDF → amostras, config, resultados esperados) conferido em **179 relatórios reais** (28/11/2026): 159 exatos (diferença ≤ 0,01%, só arredondamento), 11 aproximados (≤ 0,7%: avaliando ou dados impressos com poucas casas, sem a seção de projeção), 9 não importados (layout/tabelas que o importador não lê). Limitações: depende do layout do SisDEA Home 1.60; valores impressos com poucas casas (R² pode diferir na 5ª casa) | `01_Motor/importa_sisdea.py` |
@@ -19,7 +19,7 @@ homologados e aparecem em `pendencias_homologacao` no JSON. Cada um exige decis�
 | Código | Situação |
 |---|---|
 | `ESTIMATIVA_CENTRAL_DEFINICAO` / `LN_Y_MODA_X_MEDIANA` | **Fórmula do SisDEA confirmada (28/11/2026, 13 relatórios reais, diferença ≤ 0,002%; reconfirmada em 159 de 179 relatórios):** com dependente `ln(y)` o SisDEA publica a **moda = exp(ẑ − s²)** (IC e predição × exp(−s²)); com as demais transformações, a inversão direta g⁻¹(ẑ), igual ao motor. O motor mantém a mediana exp(ẑ) como tendência central e informa moda/mediana/média em `estimativa.lognormal`. Em `ln(y)` a diferença moda × mediana pode ser grande (0,9% a 12% nos relatórios conferidos). **Caixa: valor do SisDEA (moda)** — decidido. **Demais perfis: pendente**; a escolha deve ser técnica, única e declarada antes do cálculo, nunca a que favorece o cliente no caso |
-| `ENDERECO_COMPLETO_NAO_VERIFICADO` | Grau III exige rua, número e fonte de todos os dados usados (9.2.1.1) |
+| `ENDERECO_INCOMPLETO` / `ENDERECO_COMPLETO_NAO_VERIFICADO` | **Verificação implementada na 1.4.0** (9.2.1.1): rua, número válido e fonte (link/informante) de todos os dados usados. Número aceito da coluna própria ou, se faltar, do endereço após vírgula/"nº". Alerta (grau III) ou aviso (demais), **sem alterar o grau**. Sem coluna de endereço: fica pendente — declarar em `colunas_identificacao` |
 | `AMOSTRA_HOMOGENEA_NAO_APLICADA` | Regra 9.2.1.6.1 não implementada |
 | `KS_NAO_LILLIEFORS` | KS com média e DP estimados (p-valor otimista) |
 | `ARREDONDAMENTO_NAO_APLICADO` | Limite de 1% vem da Parte 1 (2019), **não conferida** |
@@ -34,6 +34,7 @@ homologados e aparecem em `pendencias_homologacao` no JSON. Cada um exige decis�
 |---|---|
 | 28/11/2026 | Laudos Caixa: o valor central do laudo é o do relatório do SisDEA; a estimativa do motor serve só para conferência |
 | 28/11/2026 | Confirmado (não é decisão): SisDEA 1.60 usa a moda exp(ẑ − s²) em `ln(y)`; motor passa a calculá-la (1.3.0) sem mudar a tendência central |
+| 28/11/2026 | Endereço completo e item 3: verificar e alertar, sem alterar o enquadramento (mesma regra da micronumerosidade) |
 | 28/11/2026 | Micronumerosidade: verificar sempre; quando não atendida, alertar sem alterar o enquadramento até confirmar o efeito na norma. Regra de trabalho: contar as classes antes de pôr uma dicotômica no modelo |
 
 ## Perfis — requisitos a conferir (referências do handoff, não homologadas)
