@@ -1,0 +1,16 @@
+{
+ "titulo": "Caso sintético de teste (dados fictícios)",
+ "amostras": "amostras.csv",
+ "coluna_habilitado": "habilitado",
+ "dependente": {"nome": "Valor unitário", "coluna": "valor_unitario", "transf": "ln(y)", "unitario": true},
+ "coluna_area_unitario": "area",
+ "variaveis": [
+  {"nome": "Distância ao marco", "coluna": "dist_marco", "transf": "ln(x)", "sinal_esperado": "-"},
+  {"nome": "Área", "coluna": "area", "transf": "ln(x)", "sinal_esperado": "-"},
+  {"nome": "Padrão (código)", "coluna": "padrao", "transf": "x", "sinal_esperado": "+"},
+  {"nome": "Esquina", "coluna": "esquina", "transf": "x", "dicotomica": true, "sinal_esperado": "+"}
+ ],
+ "avaliando": {"dist_marco": 3.2, "area": 210.0, "padrao": 2, "esquina": 1},
+ "item1_caracterizacao": 3,
+ "item3_identificacao": 2
+}

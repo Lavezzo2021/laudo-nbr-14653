@@ -1,0 +1,23 @@
+MODELO: Caso sintético de teste (dados fictícios)
+Dados: 48 coletados, 46 utilizados | Variáveis independentes: 4
+R = 0.9332032  R² = 0.8708683  R² ajust. = 0.8582700
+F = 69.13  Significância do modelo = 0.0000%
+Equação: ln(Valor unitário) = 8.737225653 - 0.2250129613 × ln(Distância ao marco) - 0.1769257306 × ln(Área) + 0.1556599568 × Padrão (código) + 0.08460845299 × Esquina
+
+Regressores:
+  Intercepto                              b= 8.73723       t=  60.16  sig=  0.00%
+  Distância ao marco              ln(x)   b=-0.225013      t= -14.24  sig=  0.00%  VIF=1.12
+  Área                            ln(x)   b=-0.176926      t=  -6.55  sig=  0.00%  VIF=1.15
+  Padrão (código)                 x       b= 0.15566       t=  10.27  sig=  0.00%  VIF=1.13
+  Esquina                         x       b= 0.0846085     t=   3.48  sig=  0.12%  VIF=1.15
+
+Normalidade (±1 / ±1,64 / ±1,96): 70% / 91% / 98%  (68/90/95 esperado)  KS p=0.820
+Outliers (|resíduo/DP|>2): 1 -> ['S012']
+
+Valor unitário: central 2.766,64 | IC80% 2.705,53 – 2.829,13 | arbítrio 2.351,64 – 3.181,64
+Valor total:    central R$ 580.994,54 | IC80% R$ 568.162,01 – R$ 594.116,90
+Amplitude IC80%: 4.47% (-2.21% / +2.26%) -> Precisão grau III
+Sinais: Distância ao marco -, Área -, Padrão (código) +, Esquina +
+
+Fundamentação: itens {1: 3, 2: 3, 3: 2, 4: 3, 5: 3, 6: 3} -> 17 pontos -> Grau III
+  • Item 3 em grau III exige foto e características conferidas pelo autor para todos os dados.

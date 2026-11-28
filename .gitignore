@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+/saida/
+
+# ---- Acervo REAL: fora do versionamento (dados de clientes, informantes, matrículas) ----
+/02_Configs/
+/03_Amostras/
+/Laudos/
+/tests/acervo/
+/docs/HANDOFF_LAUDOS_NBR14653.md
+/docs/CONTEXTO_CONVERSA.md
+# saídas geradas
+*.png
+resultado*.json
