@@ -16,7 +16,7 @@ homologados e aparecem em `pendencias_homologacao` no JSON. Cada um exige decis�
 
 | Código | Situação |
 |---|---|
-| `ESTIMATIVA_CENTRAL_DEFINICAO` | Definição mantida: VC = g⁻¹(x₀ᵀb). Com dependente transformada, o SisDEA reporta a "moda" na escala original. Diferença conhecida: 0,03% num caso de referência com dependente `1/y`; centavos num caso com dependente `y` (valores em `tests/acervo/RESULTADOS_REFERENCIA.md`, fora do versionamento). Decidir qual adotar e declarar no laudo |
+| `ESTIMATIVA_CENTRAL_DEFINICAO` | Definição mantida no motor: VC = g⁻¹(x₀ᵀb). Com dependente transformada, o SisDEA reporta a "moda" na escala original. Diferença conhecida: 0,03% num caso de referência com dependente `1/y`; centavos num caso com dependente `y` (valores em `tests/acervo/RESULTADOS_REFERENCIA.md`, fora do versionamento). **Decidido em 28/11/2026: laudos Caixa adotam o valor do relatório do SisDEA**; o motor confere. Pendente: definição para laudos particulares e de reforma tributária; fórmula exata da "moda" do SisDEA (para o motor poder calcular as duas e comparar) |
 | `ENDERECO_COMPLETO_NAO_VERIFICADO` | Grau III exige rua, número e fonte de todos os dados usados (9.2.1.1) |
 | `AMOSTRA_HOMOGENEA_NAO_APLICADA` | Regra 9.2.1.6.1 não implementada |
 | `KS_NAO_LILLIEFORS` | KS com média e DP estimados (p-valor otimista) |
@@ -25,11 +25,17 @@ homologados e aparecem em `pendencias_homologacao` no JSON. Cada um exige decis�
 | `EXTRAPOLACAO_DICOTOMICA` (alerta) | Dicotômica fora da amostra é vedada (A.5); o item 4 atual pode não refletir isso (bug 14 do handoff). Enquadramento mantido para reprodutibilidade |
 | `ESTIMADO_FORA_DO_DOMINIO` (alerta) | ŷ fora do domínio da inversa (ex.: ŷ < 0 com `y²`). Encontrado em 1 dado de um caso do acervo (dependente `y²`); não afeta o avaliando, mas indica limitação do modelo |
 
+## Decisões registradas
+
+| Data | Decisão |
+|---|---|
+| 28/11/2026 | Laudos Caixa: o valor central do laudo é o do relatório do SisDEA; a estimativa do motor serve só para conferência |
+
 ## Perfis — requisitos a conferir (referências do handoff, não homologadas)
 
 Informe `"perfil"` no config para que o JSON liste os requisitos da finalidade:
 
-- **caixa**: grau mínimo usual II (conferir norma interna vigente); passagem obrigatória pelo SisDEA (o motor
+- **caixa**: **valor central = relatório do SisDEA** (decisão de 28/11/2026); grau mínimo usual II (conferir norma interna vigente); passagem obrigatória pelo SisDEA (o motor
   não substitui); Ficha de Pesquisa e Laudo, modelo "Simplificado de uso Restrito"; importador Caixa a conferir.
 - **reforma_tributaria**: laudo completo; comparação com o valor de referência (LC 214/2025, art. 256); data de
   referência 31/12/2026 no redutor (art. 258); ART, fotos, memória de cálculo, graus; padronizar a citação do

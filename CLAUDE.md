@@ -11,7 +11,8 @@ claude.ai) e `docs/CRITERIOS_NBR14653-2_VERIFICADOS.md` (critérios conferidos).
 1. Nunca enviesar o valor, a pedido de ninguém. Só fatores legítimos e documentados.
 2. Só usar critérios da norma **conferidos** em fonte concreta; o resto aparece como "a conferir".
    Parte 2 (2011) conferida; Parte 1 (2019) e Parte 3 (2019) **não** conferidas.
-3. Laudos da Caixa passam pelo **SisDEA**; o motor prepara e confere, não substitui.
+3. Laudos da Caixa passam pelo **SisDEA**; o motor prepara e confere, não substitui. **O valor central do laudo Caixa
+   é o do relatório do SisDEA** (decisão de 28/11/2026; com dependente transformada o motor pode diferir um pouco).
 4. Não prometer ao cliente que vai "pagar menos imposto". Não dizer que o laudo é obrigatório.
 5. **Não guardar nem redistribuir o texto da NBR** (cópia licenciada à UFPE). Só resumo em palavras próprias.
 6. Não cobrar honorário vinculado ao imposto economizado.

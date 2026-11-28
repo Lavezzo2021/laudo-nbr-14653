@@ -633,6 +633,8 @@ REQUISITOS_PERFIL = {
     'caixa': [
         'Grau mínimo de fundamentação usual nos laudos de garantia: II (conferir na norma interna da Caixa vigente).',
         'O laudo deve passar pelo SisDEA; este motor prepara e confere, não substitui o relatório do SisDEA.',
+        'Decisão do engenheiro (28/11/2026): o valor central do laudo Caixa é o do relatório do SisDEA; a estimativa '
+        'deste motor serve só para conferência (diferenças pequenas são esperadas com dependente transformada).',
         'Formulários próprios (Ficha de Pesquisa e Laudo de Avaliação), modelo "Simplificado de uso Restrito".',
         'Importador da planilha Caixa (le_planilha_caixa.py) com colunas deslocadas a partir da amostra 17: conferir.',
     ],
@@ -680,7 +682,8 @@ def _alertas_e_pendencias(r, cfg, df_all):
     if cfg['dependente']['transf'] != 'y':
         pend.append(dict(codigo='ESTIMATIVA_CENTRAL_DEFINICAO', mensagem='Com dependente transformada, o motor adota '
                          'VC = g⁻¹(x₀ᵀb); o SisDEA reporta a "moda" na escala original (diferença conhecida de 0,03% num caso de '
-                         'referência com dependente 1/y). Decidir qual adotar e declarar no laudo.'))
+                         'referência com dependente 1/y). Decisão (28/11/2026): laudos Caixa adotam o valor do SisDEA; nos demais, '
+                         'adotar a do motor e declarar no laudo (decisão para os demais perfis ainda pendente).'))
     if any(e['extrapola'] for e in r['extrapolacao']):
         dic = [e['variavel'] for e, v in zip(r['extrapolacao'], cfg['variaveis']) if e['extrapola'] and v.get('dicotomica')]
         al.append(dict(codigo='EXTRAPOLACAO', nivel='aviso', mensagem='Avaliando fora da amplitude amostral em: ' +
