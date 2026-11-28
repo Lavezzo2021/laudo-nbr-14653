@@ -1,8 +1,8 @@
-# Motor NBR 14653-2 — interface (versão 1.2.0)
+# Motor NBR 14653-2 — interface (versão 1.3.0)
 
-O motor `01_Motor/motor_nbr14653.py` é a **fonte de cálculo da regressão**. As versões 1.1.0 e 1.2.0 não alteram nenhuma
+O motor `01_Motor/motor_nbr14653.py` é a **fonte de cálculo da regressão**. As versões 1.1.0 a 1.3.0 não alteram nenhuma
 conta da versão 1.0.0 (pacote do claude.ai, md5 `20a560fa…`): acrescentam validação, resolução de caminhos,
-saída JSON, a função `executar()` e (1.2.0) a verificação de micronumerosidade, que só gera alerta. O relatório em texto e a opção `--busca` produzem saída idêntica à 1.0.0.
+saída JSON, a função `executar()` (1.2.0) a verificação de micronumerosidade, que só gera alerta, e (1.3.0) moda/mediana/média para `ln(y)`. O relatório em texto e a opção `--busca` produzem saída idêntica à 1.0.0.
 
 ## Linha de comando
 
@@ -43,7 +43,7 @@ resultado = motor.executar(cfg, busca_modelos=True)                   # inclui '
 ```
 
 - **Entrada:** config no formato abaixo (caminho ou `dict`); opcionalmente `amostras` (`pandas.DataFrame`) e `raiz`.
-- **Saída:** `dict` JSON-serializável (sem NaN/Infinity), esquema `laudo-nbr14653/resultado` versão `1.1`.
+- **Saída:** `dict` JSON-serializável (sem NaN/Infinity), esquema `laudo-nbr14653/resultado` versão `1.2`.
 - **Erros:** `motor.ErroConfiguracao` e `motor.ErroAmostras` (ambos subclasses de `ValueError`); `str(e)` traz
   todos os problemas e `e.erros` a lista.
 - Funções auxiliares públicas: `carrega_config`, `validar_config`, `resolve_amostras`, `carrega_amostras`,
@@ -75,7 +75,7 @@ NaN/Infinity no JSON são rejeitados. Chaves desconhecidas geram aviso, não err
 domínio da transformação respeitado (`ln`/`√` > 0; inversas ≠ 0), dicotômicas 0/1, ids únicos, n > k+1 e matriz
 do modelo de posto completo. Dados desabilitados não são verificados.
 
-## Resultado JSON (esquema 1.1)
+## Resultado JSON (esquema 1.2)
 
 | Chave | Conteúdo |
 |---|---|
@@ -85,7 +85,7 @@ do modelo de posto completo. Dados desabilitados não são verificados.
 | `modelo` | dependente e variáveis com transformação, equação transformada, graus de liberdade |
 | `coeficientes[]` | b, erro-padrão, t, significância (%), VIF, elasticidade no avaliando (%) |
 | `diagnosticos` | R, R², R² ajustado, F e significância, erro-padrão, normalidade (±1/±1,64/±1,96 e KS), outliers, sinais, extrapolação, `micronumerosidade` (Anexo A: n mínimo geral, limite por característica, contagem e `atende` por classe), `classes_dicotomicas` (legado 1.0), `por_dado` (observado, estimado, resíduo padronizado, alavancagem, Cook) |
-| `estimativa` | definição adotada, área, valor unitário e total centrais |
+| `estimativa` | definição adotada, área, valor unitário e total centrais; `lognormal` (só `ln(y)`): `s2`, fatores e, para unitário e total, `moda` (central, IC 80%, predição — **critério do SisDEA**), `mediana` (= central do motor) e `media` |
 | `intervalo_confianca_80` | mín./máx. unitário e total, amplitude total/inferior/superior (%) — base do grau de precisão |
 | `intervalo_predicao_80` | campo próprio, informativo; não entra no enquadramento |
 | `campo_arbitrio` | ±15% (unitário e total) |
@@ -96,7 +96,7 @@ do modelo de posto completo. Dados desabilitados não são verificados.
 | `busca[]` | só com `--busca`/`busca_modelos=True` |
 
 Histórico do esquema: **1.0** (motor 1.1.0); **1.1** (motor 1.2.0) acrescenta `diagnosticos.micronumerosidade` e
-`fundamentacao.micronumerosidade` (compatível). Mudança incompatível ⇒ incrementar o número principal.
+`fundamentacao.micronumerosidade` (compatível); **1.2** (motor 1.3.0) acrescenta `estimativa.lognormal` (compatível). Mudança incompatível ⇒ incrementar o número principal.
 
 ## Micronumerosidade (Anexo A)
 
@@ -104,3 +104,19 @@ Limite por característica: ni ≥ 3 (n ≤ 30); ni ≥ 10% de n (30 < n ≤ 100
 Também confere n ≥ 3(k+1). Dicotômicas: classes 0 e 1. Códigos alocados: cada valor observado (é preciso marcar
 `codigo_alocado: true`). Se não atender: alerta `MICRONUMEROSIDADE_NAO_ATENDIDA` e pendência
 `MICRONUMEROSIDADE_EFEITO_NO_GRAU`. **Pontos e graus não são alterados** (enquadramento histórico reproduzível).
+
+## Importador de relatórios SisDEA (`01_Motor/importa_sisdea.py`)
+
+```bash
+python3 01_Motor/importa_sisdea.py RELATORIO.pdf PASTA_SAIDA [--conferir]
+```
+
+Lê o PDF do SisDEA Home 1.60 (exige `pdftotext`, pacote poppler-utils) e grava em `PASTA_SAIDA`:
+`amostras.csv` (seção 17), `config.json` (transformações da seção 10, avaliando da seção 18, `perfil: caixa`) e
+`sisdea_esperado.json` (estatísticas, regressores e estimativas publicados). Com `--conferir`, roda o motor e grava
+`conferencia.json` (motor × SisDEA). Em Python: `importa(pdf, pasta)`, `importa_texto(txt, pasta)`, `conferir(pasta)`.
+
+Tratamentos: dicotômicas 1/2 do SisDEA → 0/1 (o intercepto muda, a estimativa não); avaliando exibido com 2 casas
+(0,67) → código exato da escala (0,6680) quando não há ambiguidade; área do avaliando = total ÷ unitário publicados;
+colunas da tabela identificadas pelo mínimo/máximo/média da seção 4. Erros de leitura: `ErroImportacao`.
+**Os relatórios têm endereços, informantes e telefones: a pasta de saída é acervo real (fora do git).**

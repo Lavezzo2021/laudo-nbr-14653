@@ -381,10 +381,10 @@ import hashlib, os
 from datetime import datetime, timezone
 from pathlib import Path
 
-MOTOR_VERSAO = '1.2.0'
+MOTOR_VERSAO = '1.3.0'
 MOTOR_BASE = 'pacote claude.ai 27/11/2026 (md5 20a560fa5cd0690afb52afcdf76d3e33) = 1.0.0'
 ESQUEMA_RESULTADO = 'laudo-nbr14653/resultado'
-ESQUEMA_RESULTADO_VERSAO = '1.1'   # 1.1: + diagnosticos.micronumerosidade, fundamentacao.micronumerosidade
+ESQUEMA_RESULTADO_VERSAO = '1.2'   # 1.1: + micronumerosidade; 1.2: + estimativa.lognormal (moda/mediana/média em ln(y))
 RAIZ_PROJETO = Path(__file__).resolve().parent.parent
 PERFIS = ('caixa', 'reforma_tributaria', 'particular')
 
@@ -676,6 +676,28 @@ def _num(v):
     return int(v) if v.is_integer() else v
 
 
+# ---------------------------------------------------------------- estimativas na escala original para ln(y)
+def estimativas_lognormal(r, cfg):
+    """Com dependente ln(y), y é lognormal: mediana = exp(ẑ) (= tendência central do motor), moda = exp(ẑ − s²),
+    média = exp(ẑ + s²/2). Os limites do IC 80% e da predição seguem os mesmos fatores. O SisDEA 1.60 publica a MODA
+    como valor oficial ("Valores da Moda") — conferido em relatórios reais. Devolve None se a dependente não for ln(y)."""
+    if cfg['dependente']['transf'] != 'ln(y)':
+        return None
+    s2 = r['fit']['s'] ** 2
+    fm, fa = math.exp(-s2), math.exp(s2 / 2)
+    u, t = r['unit'], r['total']
+    area = t['central'] / u['central'] if u['central'] else 1.0
+    def bloco(base_c, ic_min, ic_max, pr_min, pr_max):
+        return {'moda': {'central': base_c * fm, 'ic80_min': ic_min * fm, 'ic80_max': ic_max * fm,
+                         'predicao80_min': pr_min * fm, 'predicao80_max': pr_max * fm},
+                'mediana': {'central': base_c, 'ic80_min': ic_min, 'ic80_max': ic_max},
+                'media': {'central': base_c * fa, 'ic80_min': ic_min * fa, 'ic80_max': ic_max * fa}}
+    return {'s2': s2, 'fator_moda': fm, 'fator_media': fa,
+            'unitario': bloco(u['central'], u['ic_min'], u['ic_max'], u['pred_min'], u['pred_max']),
+            'total': bloco(t['central'], t['ic_min'], t['ic_max'], u['pred_min'] * area, u['pred_max'] * area),
+            'observacao': 'Mediana = tendência central adotada pelo motor. Moda = valor oficial do SisDEA 1.60.'}
+
+
 # ---------------------------------------------------------------- pendências e perfis
 REQUISITOS_PERFIL = {
     'caixa': [
@@ -747,7 +769,16 @@ def _alertas_e_pendencias(r, cfg, df_all):
     pend.append(dict(codigo='KS_NAO_LILLIEFORS', mensagem='Teste KS com média e DP estimados (p-valor otimista); não é Lilliefors.'))
     pend.append(dict(codigo='ARREDONDAMENTO_NAO_APLICADO', mensagem='Arredondamento (até 1%, Parte 1 — a conferir) não é aplicado; '
                      'valores são brutos.'))
-    if cfg['dependente']['transf'] != 'y':
+    ln = estimativas_lognormal(r, cfg)
+    if ln:
+        mo = ln['total']['moda']['central'] if cfg['dependente'].get('unitario', True) else ln['unitario']['moda']['central']
+        msg = (f"Dependente ln(y): o SisDEA publica a MODA = exp(ẑ − s²), {(1 - ln['fator_moda']) * 100:.2f}% abaixo da mediana "
+               f"adotada pelo motor (moda do total: R$ {fmt(ln['total']['moda']['central'])}). Ver estimativa.lognormal.")
+        if cfg.get('perfil') == 'caixa':
+            al.append(dict(codigo='CAIXA_VALOR_DA_MODA', nivel='alerta', mensagem=msg + ' Perfil Caixa: o valor do laudo é o do SisDEA (moda).'))
+        else:
+            pend.append(dict(codigo='LN_Y_MODA_X_MEDIANA', mensagem=msg + ' Definir qual estimativa adotar fora da Caixa e declarar no laudo.'))
+    elif cfg['dependente']['transf'] != 'y':
         pend.append(dict(codigo='ESTIMATIVA_CENTRAL_DEFINICAO', mensagem='Com dependente transformada, o motor adota '
                          'VC = g⁻¹(x₀ᵀb); o SisDEA reporta a "moda" na escala original (diferença conhecida de 0,03% num caso de '
                          'referência com dependente 1/y). Decisão (28/11/2026): laudos Caixa adotam o valor do SisDEA; nos demais, '
@@ -773,6 +804,14 @@ def _alertas_e_pendencias(r, cfg, df_all):
 
 
 # ---------------------------------------------------------------- saída estruturada
+def _json_seguro(o):
+    if o is None or isinstance(o, str):
+        return o
+    if isinstance(o, dict):
+        return {k: _json_seguro(v) for k, v in o.items()}
+    return _f(o)
+
+
 def _f(v):
     """float JSON-seguro: não finito -> None."""
     if v is None:
@@ -854,6 +893,7 @@ def resultado_json(r, cfg, meta=None, avisos=None, df_all=None):
             'definicao': 'Tendência central VC = g⁻¹(x₀ᵀb), sendo g a transformação da dependente (sem correção de viés).',
             'area_avaliando': area if unitario else None,
             'unitario': {'central': _f(u['central'])}, 'total': {'central': _f(r['total']['central'])},
+            'lognormal': _json_seguro(estimativas_lognormal(r, cfg)),
         },
         'intervalo_confianca_80': {
             'definicao': 'IC 80% da média: g⁻¹(ẑ ± t(0,90; n−p)·s·√(x₀ᵀ(XᵀX)⁻¹x₀)); usado no grau de precisão.',
@@ -978,7 +1018,8 @@ def main(argv=None):
         for a in avisos:
             print(f'Aviso: {a}', file=sys.stderr)
         for a in _alertas_e_pendencias(r, cfg, df_all)[0]:
-            if a['codigo'] in ('MICRONUMEROSIDADE_NAO_ATENDIDA', 'CODIGO_FORA_DA_AMOSTRA', 'EXTRAPOLACAO_DICOTOMICA'):
+            if a['codigo'] in ('MICRONUMEROSIDADE_NAO_ATENDIDA', 'CODIGO_FORA_DA_AMOSTRA', 'EXTRAPOLACAO_DICOTOMICA',
+                               'CAIXA_VALOR_DA_MODA'):
                 print(f"ALERTA: {a['mensagem']}", file=sys.stderr)
         print(relatorio_txt(r, cfg))
     if '--graficos' in opts:

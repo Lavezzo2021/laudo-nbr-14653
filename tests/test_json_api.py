@@ -12,7 +12,7 @@ ESP = json.loads((SINT / 'esperado_original.json').read_text(encoding='utf-8'))
 def test_executar_por_caminho(m):
     out = m.executar(SINT / 'config.json')
     assert set(out) == CHAVES
-    assert out['esquema'] == 'laudo-nbr14653/resultado' and out['esquema_versao'] == '1.1'
+    assert out['esquema'] == 'laudo-nbr14653/resultado' and out['esquema_versao'] == '1.2'
     assert out['motor']['versao'] == m.MOTOR_VERSAO
     assert out['amostra']['n_efetiva'] == ESP['n'] and out['amostra']['n_total'] == ESP['n_total']
     assert out['amostra']['ids_desabilitados'] == ['S004', 'S018']
@@ -28,7 +28,7 @@ def test_executar_por_caminho(m):
     assert out['entradas']['config']['sha256'] and out['entradas']['amostras']['sha256']
     cod = {p['codigo'] for p in out['pendencias_homologacao']}
     assert {'ITEM1_DA_CONFIGURACAO', 'ITEM3_DA_CONFIGURACAO', 'CODIGOS_ALOCADOS_NAO_DECLARADOS',
-            'ESTIMATIVA_CENTRAL_DEFINICAO', 'REQUISITOS_GRAU_III', 'PERFIL_NAO_INFORMADO'} <= cod
+            'LN_Y_MODA_X_MEDIANA', 'REQUISITOS_GRAU_III', 'PERFIL_NAO_INFORMADO'} <= cod
     json.dumps(out, allow_nan=False)   # nada de NaN/Infinity
 
 
@@ -68,7 +68,7 @@ def test_cli_saida_json_mantem_texto(tmp_path):
     r = subprocess.run([sys.executable, str(MOTOR), str(SINT / 'config.json'), '--saida-json', str(arq)],
                        capture_output=True, text=True, check=True)
     assert r.stdout == (SINT / 'relatorio_esperado.txt').read_text(encoding='utf-8')
-    assert json.loads(arq.read_text(encoding='utf-8'))['esquema_versao'] == '1.1'
+    assert json.loads(arq.read_text(encoding='utf-8'))['esquema_versao'] == '1.2'
 
 
 def test_cli_opcao_desconhecida():

@@ -11,19 +11,21 @@ homologados e aparecem em `pendencias_homologacao` no JSON. Cada um exige decis�
 | `ITEM3_DA_CONFIGURACAO` | Item 3 (identificação dos dados) vem do config, padrão 2. Grau III exige foto e vistoria no local de **todos** os dados usados. Se houver coluna `conferido`, o motor compara e alerta (`ITEM3_ACIMA_DA_EVIDENCIA`), mas **não altera** a pontuação | `item3_identificacao`, `item3_automatico()` |
 | `MICRONUMEROSIDADE_EFEITO_NO_GRAU` | **Verificação implementada na 1.2.0** (Anexo A: ni ≥ 3 / 10% de n / 10; n ≥ 3(k+1)). Quando não atende, o motor alerta, mas **não altera** pontos nem graus. Falta confirmar na norma o efeito exato no enquadramento | `micronumerosidade()` |
 | `CODIGOS_ALOCADOS_NAO_DECLARADOS` | Códigos alocados só são verificados se marcados com `"codigo_alocado": true` no config; o motor não os reconhece sozinho. Revisar os configs do acervo | config |
+| Importador de relatórios SisDEA | `importa_sisdea.py` (PDF → amostras, config, resultados esperados) validado em 13 relatórios reais com todas as transformações da dependente; demais relatórios do acervo ainda não processados. Limitações: depende do layout do SisDEA Home 1.60; valores impressos com poucas casas (R² pode diferir na 5ª casa) | `01_Motor/importa_sisdea.py` |
 | Importador Caixa | `le_planilha_caixa.py` não foi alterado nem validado; colunas de padrão e conservação deslocadas a partir da amostra 17 da planilha do Alex. Conferir com o relatório do SisDEA antes de usar | `01_Motor/le_planilha_caixa.py` |
 
 ## Critérios e evidências ainda não homologados
 
 | Código | Situação |
 |---|---|
-| `ESTIMATIVA_CENTRAL_DEFINICAO` | Definição mantida no motor: VC = g⁻¹(x₀ᵀb). Com dependente transformada, o SisDEA reporta a "moda" na escala original. Diferença conhecida: 0,03% num caso de referência com dependente `1/y`; centavos num caso com dependente `y` (valores em `tests/acervo/RESULTADOS_REFERENCIA.md`, fora do versionamento). **Decidido em 28/11/2026: laudos Caixa adotam o valor do relatório do SisDEA**; o motor confere. Pendente: definição para laudos particulares e de reforma tributária; fórmula exata da "moda" do SisDEA (para o motor poder calcular as duas e comparar) |
+| `ESTIMATIVA_CENTRAL_DEFINICAO` / `LN_Y_MODA_X_MEDIANA` | **Fórmula do SisDEA confirmada (28/11/2026, 13 relatórios reais, diferença ≤ 0,002%):** com dependente `ln(y)` o SisDEA publica a **moda = exp(ẑ − s²)** (IC e predição × exp(−s²)); com as demais transformações, a inversão direta g⁻¹(ẑ), igual ao motor. O motor mantém a mediana exp(ẑ) como tendência central e informa moda/mediana/média em `estimativa.lognormal`. Em `ln(y)` a diferença moda × mediana pode ser grande (0,9% a 12% nos relatórios conferidos). **Caixa: valor do SisDEA (moda)** — decidido. **Demais perfis: pendente**; a escolha deve ser técnica, única e declarada antes do cálculo, nunca a que favorece o cliente no caso |
 | `ENDERECO_COMPLETO_NAO_VERIFICADO` | Grau III exige rua, número e fonte de todos os dados usados (9.2.1.1) |
 | `AMOSTRA_HOMOGENEA_NAO_APLICADA` | Regra 9.2.1.6.1 não implementada |
 | `KS_NAO_LILLIEFORS` | KS com média e DP estimados (p-valor otimista) |
 | `ARREDONDAMENTO_NAO_APLICADO` | Limite de 1% vem da Parte 1 (2019), **não conferida** |
 | `REQUISITOS_GRAU_III` | Laudo completo, análise de sinais e elasticidades, endereços e fontes, valor final = tendência central |
 | `EXTRAPOLACAO_DICOTOMICA` (alerta) | Dicotômica fora da amostra é vedada (A.5); o item 4 atual pode não refletir isso (bug 14 do handoff). Enquadramento mantido para reprodutibilidade |
+| `CAIXA_VALOR_DA_MODA` (alerta) | Perfil Caixa com `ln(y)`: lembra que o valor do laudo é a moda do SisDEA, com o valor calculado |
 | `ESTIMADO_FORA_DO_DOMINIO` (alerta) | ŷ fora do domínio da inversa (ex.: ŷ < 0 com `y²`). Encontrado em 1 dado de um caso do acervo (dependente `y²`); não afeta o avaliando, mas indica limitação do modelo |
 
 ## Decisões registradas
@@ -31,6 +33,7 @@ homologados e aparecem em `pendencias_homologacao` no JSON. Cada um exige decis�
 | Data | Decisão |
 |---|---|
 | 28/11/2026 | Laudos Caixa: o valor central do laudo é o do relatório do SisDEA; a estimativa do motor serve só para conferência |
+| 28/11/2026 | Confirmado (não é decisão): SisDEA 1.60 usa a moda exp(ẑ − s²) em `ln(y)`; motor passa a calculá-la (1.3.0) sem mudar a tendência central |
 | 28/11/2026 | Micronumerosidade: verificar sempre; quando não atendida, alertar sem alterar o enquadramento até confirmar o efeito na norma. Regra de trabalho: contar as classes antes de pôr uma dicotômica no modelo |
 
 ## Perfis — requisitos a conferir (referências do handoff, não homologadas)

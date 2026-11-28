@@ -1,0 +1,256 @@
+Relatórios Estatísticos – Regressão Linear
+
+1)       INFORMAÇÕES BÁSICAS:
+  Autor: Avaliador Fictício
+  Modelo: Caso fictício de teste do importador   Data do modelo: segunda-feira, 1 de junho de 2026
+
+2)       INFORMAÇÕES COMPLEMENTARES:
+  Total de dados: 40
+  Dados utilizados no modelo: 38
+
+3)       DESCRIÇÃO DAS VARIÁVEIS:
+
+ Nome                  Tipo        Classificação   Descrição da varável                     Habilitada
+ Endereço              Texto       Texto           Endereço completo do imóvel              Sim
+ Área do terreno       Numérica    Quantitativa    Área do terreno em m²                    Sim
+ Área privativa        Numérica    Quantitativa    Área construída em m²                    Sim
+ Distância ao centro   Numérica    Quantitativa    Distância ao marco em km                 Sim
+ Estado de             Numérica    Qualitativa     Escala de códigos alocados: 1 - Novo,    Sim
+ conservação                       (Códigos        0,9968 - Entre novo e regular, 0,9748 - Regular, 0,9191 - Entre
+                                   Alocados)       regular e reparos simples, 0,8190 - Reparos simples, 0,6680 - Reparos
+ Vagas de garagem      Numérica    Quantitativa    Total de vagas                           Não
+ Suíte                 Numérica    Dicotomica      Se há suíte. 1 - para NÃO e 2 - para SIM  Sim
+ Padrão construtivo -  Numérica    Proxy           CUB R-1: 2.581,39 - Baixo, 3.231,18 - Médio Sim
+ CUB
+ Valor unitário        Numérica    Dependente      Valor total / área privativa             Sim
+
+4)       ESTATÍSTICAS DESCRITIVAS:
+
+ Nome da variável                          Valor Mínimo            Valor Máximo            Amplitude           Valor Médio
+ Área do terreno                                 155,78                  585,13              429,35                385,95
+ Área privativa                                   60,34                  248,05              187,71                157,40
+ Distância ao centro                               0,58                    5,68                5,10                  3,30
+ Estado de conservação                             0,67                    1,00                0,33                  0,87
+ Suíte                                             1,00                    2,00                1,00                  1,34
+ Padrão construtivo - CUB                      2.581,39                3.953,60            1.372,21              3.200,91
+ Valor unitário                                  364,54                1.310,77              946,23                699,70
+
+5)       COEFICIENTES DE CORRELAÇÃO, DETERMINAÇÃO E ESTATÍSTICA F:
+  Coeficiente de correlação: 0,9577815 / 0,9577815
+  Coeficiente de determinação: 0,9173454
+  Fisher - Snedecor: 57,34
+  Significância do modelo (%): 0,00
+
+6)       NORMALIDADE DOS RESÍDUOS:
+  Resíduos situados entre -1σ e + 1σ          68%          74%
+  Resíduos situados entre -1,64σ e + 1,64σ          68%          97%
+  Resíduos situados entre -1,96σ e + 1,96σ          68%          97%
+
+  Quantidade de outliers: 1
+
+                                                    SisDEA Home – Versão 1.60
+
+                                    www.pellisistemas.com.br| www.pellisistemas.com.br/wiki
+Relatórios Estatísticos – Regressão Linear
+
+
+9)       EQUAÇÃO DE REGRESSÃO:
+
+  ln (Valor unitário) = +6,175517 ... (termos omitidos no fictício)
+
+10)       TESTES DE HIPÓTESES (significância dos regressores):
+  Variáveis                                           Transf.           t Obs.             Sig.(%)
+  Área do terreno                                           ln(x)                1,96           5,96
+  Área privativa                                            ln(x)               -7,73           0,00
+  Distância ao centro                                           x               -8,03           0,00
+  Estado de conservação                                         x                7,77           0,00
+  Suíte                                                         x                1,48          14,89
+  Padrão construtivo - CUB                                      x                8,81           0,00
+  Valor unitário                                            ln(y)               16,80           0,00
+
+11)      CORRELAÇÕES PARCIAIS ISOLADAS:
+
+17)      TABELA DE DADOS - AMOSTRA:
+
+  Variáveis Numéricas:
+
+  ID   Desabil       Área do       Área     Distância ao Estado de   Vagas
+        itado        terreno     privativa     centro    conservação
+  1                 230,520       192,24        1,98      0,6680       2
+  2                 437,960       119,63        4,16      0,9191       2
+  3                 360,270       109,70        3,13      0,6680       2
+  4                 316,730       193,16        0,92      0,6680       2
+  5    *            309,710       103,30        0,47      0,8190       2
+  6                 505,730       153,69        3,78      0,9748       2
+  7                 557,310       170,21        3,15      0,8190       2
+  8                 229,810        95,89        3,77      0,9968       2
+  9                 443,750       198,94        3,56      0,6680       2
+  10                284,240       164,21        5,39      0,9968       2
+  11                585,130       178,09        5,54      1,0000       2
+  12                563,930       130,71        1,45      1,0000       2
+  13                436,140       139,84        5,68      0,9748       2
+  14                488,730       154,02        4,81      0,9191       2
+  15                381,820       149,29        3,98      0,9968       2
+  16                521,650       188,37        4,09      0,8190       2
+  17                351,770       169,66        3,46      0,9968       2
+  18                302,470       139,09        5,54      0,9748       2
+  19                275,050        60,34        1,71      0,9748       2
+  20                251,850       210,87        3,76      0,9191       2
+  21                386,620       158,68        4,96      0,9968       2
+  22   *            343,910       122,04        1,15      0,6680       2
+  23                448,430       154,99        3,85      0,6680       2
+  24                155,780        77,75        2,66      0,8190       2
+  25                351,470       231,89        4,69      0,9191       2
+
+                                                    SisDEA Home – Versão 1.60
+
+                                    www.pellisistemas.com.br| www.pellisistemas.com.br/wiki
+Relatórios Estatísticos – Regressão Linear
+
+
+  26                314,330       248,05        0,78      0,8190       2
+  27                237,930        71,16        3,80      0,9748       2
+  28                417,690       128,06        5,20      0,6680       2
+  29                345,890       198,71        3,92      1,0000       2
+  30                285,000       119,71        2,20      0,9968       2
+  31                244,240       167,74        4,07      0,9748       2
+  32                543,580       139,15        2,29      0,9191       2
+  33                508,860       207,10        4,14      0,8190       2
+  34                423,020       242,11        1,12      0,8190       2
+  35                305,300       228,80        1,97      0,6680       2
+  36                576,070       177,98        0,58      0,6680       2
+  37                403,520        90,45        0,87      0,6680       2
+  38                344,740       239,94        3,51      0,9748       2
+  39                555,200        64,49        1,70      0,8190       2
+  40                293,700       116,56        3,29      0,8190       2
+
+  ID   Desabil   Suíte   Padrão construtivo -   Valor
+        itado            CUB
+  1               2              3.953,60       72.866,00
+  2               2              3.231,18       70.305,00
+  3               2              2.581,39       50.231,00
+  4               1              3.231,18       66.609,00
+  5    *          1              2.581,39       74.399,00
+  6               1              2.581,39       62.331,00
+  7               1              3.231,18       73.473,00
+  8               1              3.953,60       99.602,00
+  9               1              2.581,39       45.499,00
+  10              2              3.231,18       68.357,00
+  11              1              2.581,39       50.183,00
+  12              1              2.581,39       86.998,00
+  13              1              3.231,18       67.626,00
+  14              1              3.953,60       75.729,00
+  15              2              3.231,18       73.587,00
+  16              1              2.581,39       36.454,00
+  17              2              3.231,18       77.326,00
+  18              1              2.581,39       53.566,00
+  19              2              3.953,60      131.077,00
+  20              1              3.231,18       59.874,00
+  21              1              3.231,18       64.558,00
+  22   *          2              2.581,39       66.137,00
+  23              1              2.581,39       41.001,00
+  24              1              3.231,18       67.513,00
+  25              1              3.231,18       53.802,00
+  26              2              3.231,18       68.014,00
+  27              1              3.953,60      100.186,00
+  28              1              3.953,60       58.659,00
+  29              2              2.581,39       61.281,00
+  30              2              3.953,60      104.859,00
+  31              1              3.231,18       63.115,00
+  32              1              2.581,39       70.849,00
+  33              1              3.953,60       67.020,00
+  34              2              3.953,60       75.786,00
+  35              1              2.581,39       47.983,00
+  36              1              2.581,39       61.648,00
+  37              1              2.581,39       70.603,00
+  38              1              3.953,60       66.207,00
+  39              2              3.953,60      126.776,00
+  40              2              2.581,39       67.325,00
+
+  ID   Desabil   Valor unitário
+  1                    728,66
+  2                    703,05
+  3                    502,31
+  4                    666,09
+  5    *               743,99
+  6                    623,31
+  7                    734,73
+  8                    996,02
+  9                    454,99
+  10                   683,57
+  11                   501,83
+  12                   869,98
+  13                   676,26
+  14                   757,29
+  15                   735,87
+  16                   364,54
+  17                   773,26
+  18                   535,66
+  19                 1.310,77
+  20                   598,74
+  21                   645,58
+  22   *               661,37
+  23                   410,01
+  24                   675,13
+  25                   538,02
+  26                   680,14
+  27                 1.001,86
+  28                   586,59
+  29                   612,81
+  30                 1.048,59
+  31                   631,15
+  32                   708,49
+  33                   670,20
+  34                   757,86
+  35                   479,83
+  36                   616,48
+  37                   706,03
+  38                   662,07
+  39                 1.267,76
+  40                   673,25
+
+                                                    SisDEA Home – Versão 1.60
+
+                                    www.pellisistemas.com.br| www.pellisistemas.com.br/wiki
+Relatórios Estatísticos – Regressão Linear
+
+
+18)         ESTIMATIVAS DE VALORES:
+  Imóvel avaliando 1:
+     Estimativa                 Moda             Mediana                 Média               Amplitude       Grau de Precisão
+     Valor Mínimo                795,40            801,19                804,10                3,36%
+     Valor Médio                 823,07            829,06                832,07             -                  III
+     Valor Máximo                851,70            857,90                861,01                3,48%
+  Dados do imóvel avaliando:
+                  Variável                      Conteúdo                      Extrapolação
+     Endereço                         Rua Fictícia                                  -
+     Área do terreno                                 300,00               Não
+     Área privativa                                  120,00               Não
+     Distância ao centro                               2,50               Não
+     Estado de conservação                             0,92               Não
+     Suíte                                             2,00               Não
+     Padrão construtivo - CUB                      3.231,18               Não
+  Valores da Moda para Nível de Confiança de 80%
+     Valor Unitário
+      Minimo (3,36%) = 795,40
+      Médio = 823,07
+      Máximo (3,48%) = 851,70
+  Valor Total
+  Mínimo = 95.447,61
+  Médio = 98.767,85
+  Máximo = 102.203,58
+  Intervalo Predição
+  Mínimo = 87.893,09
+  Máximo = 110.988,10
+  Minimo (10,00%) = 732,44
+  Máximo (10,00%) = 924,90
+      Campo de Arbítrio
+      RL Mínimo = 699,61
+      RL Máximo = 946,53
+
+                                                    SisDEA Home – Versão 1.60
+
+                                    www.pellisistemas.com.br| www.pellisistemas.com.br/wiki
+Relatórios Estatísticos – Regressão Linear
+
+

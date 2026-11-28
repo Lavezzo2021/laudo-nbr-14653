@@ -12,7 +12,8 @@ claude.ai) e `docs/CRITERIOS_NBR14653-2_VERIFICADOS.md` (critérios conferidos).
 2. Só usar critérios da norma **conferidos** em fonte concreta; o resto aparece como "a conferir".
    Parte 2 (2011) conferida; Parte 1 (2019) e Parte 3 (2019) **não** conferidas.
 3. Laudos da Caixa passam pelo **SisDEA**; o motor prepara e confere, não substitui. **O valor central do laudo Caixa
-   é o do relatório do SisDEA** (decisão de 28/11/2026; com dependente transformada o motor pode diferir um pouco).
+   é o do relatório do SisDEA** (decisão de 28/11/2026). Em `ln(y)` o SisDEA usa a **moda = exp(ẑ − s²)**, que pode ficar
+   vários % abaixo da mediana do motor: usar `estimativa.lognormal.*.moda` (conferido em 13 relatórios reais).
 4. Não prometer ao cliente que vai "pagar menos imposto". Não dizer que o laudo é obrigatório.
 5. **Não guardar nem redistribuir o texto da NBR** (cópia licenciada à UFPE). Só resumo em palavras próprias.
 6. Não cobrar honorário vinculado ao imposto economizado.
@@ -20,8 +21,9 @@ claude.ai) e `docs/CRITERIOS_NBR14653-2_VERIFICADOS.md` (critérios conferidos).
 8. Nunca excluir dado só para subir o grau. O grau declarado é o que a tabela dá.
 
 ## Estrutura
-- `01_Motor/motor_nbr14653.py` — **fonte de cálculo da regressão** (versão 1.2.0 = cálculo idêntico à 1.0.0 do
+- `01_Motor/motor_nbr14653.py` — **fonte de cálculo da regressão** (versão 1.3.0 = cálculo idêntico à 1.0.0 do
   pacote, md5 20a560fa…, + validação, resolução de caminhos, JSON versionado e `executar()`).
+- `01_Motor/importa_sisdea.py` — importa relatório PDF do SisDEA (amostras, config, resultados) e confere com o motor.
 - `01_Motor/le_planilha_caixa.py` — leitor da planilha Caixa (não validado; ver HOMOLOGACAO.md).
 - `docs/` — `API_MOTOR.md`, `HOMOLOGACAO.md`, `CRITERIOS_NBR14653-2_VERIFICADOS.md` (versionados) e
   `HANDOFF_LAUDOS_NBR14653.md`, `CONTEXTO_CONVERSA.md` (com dados reais: **não versionados**).
@@ -69,6 +71,8 @@ python3 -m pytest -q tests/
 Feito na 1.1.0: `main` no fim; caminhos (pasta do config > raiz; erro em ausência/ambiguidade); JSON versionado
 (`--json`, `--saida-json`); validação do config e das amostras; `executar()`; testes (sintéticos + 6 casos reais).
 Feito na 1.2.0: micronumerosidade (alerta, sem mudar o grau) e `codigo_alocado`.
+Feito na 1.3.0: moda/mediana/média em `ln(y)`; importador de relatórios SisDEA (13 reais conferidos).
+Pendente: definir a estimativa de `ln(y)` fora da Caixa (Carneiro Leão: moda −7,34%; ver HOMOLOGACAO.md).
 Próximos: regra da amostra homogênea; endereço completo; item 3 automático;
 saneamento assistido; arredondamento, extenso e equação não transformada; módulos fatores e evolutivo;
 gerador de laudo; exportação SisDEA. Parte 3 só após conferir a norma. Decisões pendentes: docs/HOMOLOGACAO.md.
